@@ -1828,6 +1828,36 @@ async function ensureAiConversationSchema(){
  }
  return aiConversationSchemaReady;
 }
+app.post('/api/ai/import-legacy',requirePermission('USE_AI'),async(req,res)=>{
+ try{
+  const user=await userById(req.session.userId);
+  if(!user||user.status!=='ACTIVE')return res.status(401).json({error:'Account is not active'});
+  if(user.role!=='STUDENT'&&!Number(user.is_super_admin))return res.status(403).json({error:'AI is available to B4 students'});
+  const conversationKey=String(req.body?.conversationId||'').trim();
+  if(!/^[A-Za-z0-9_-]{12,80}$/.test(conversationKey))return res.status(400).json({error:'Invalid conversation ID'});
+  const incoming=Array.isArray(req.body?.messages)?req.body.messages.slice(-80):[];
+  const messages=incoming.map(item=>({role:item?.role==='assistant'?'assistant':'user',content:String(item?.content||'').trim().slice(0,4000)})).filter(item=>item.content);
+  if(!messages.length)return res.json({ok:true,imported:0,skipped:true});
+  await ensureAiConversationSchema();
+  const [existing]=await q('SELECT id FROM b4_ai_conversations WHERE user_id=? AND conversation_key=? LIMIT 1',[req.session.userId,conversationKey]);
+  let conversationId=Number(existing[0]?.id||0)||null;
+  if(conversationId){
+   const [stored]=await q('SELECT COUNT(*) total FROM b4_ai_messages WHERE conversation_id=?',[conversationId]);
+   if(Number(stored[0]?.total||0)>0)return res.json({ok:true,imported:0,skipped:true,reason:'Conversation already contains server history'});
+  }else{
+   const firstUser=messages.find(item=>item.role==='user');
+   const [created]=await q('INSERT INTO b4_ai_conversations(user_id,conversation_key,title) VALUES(?,?,?)',[req.session.userId,conversationKey,(firstUser?.content||'AI conversation').slice(0,180)]);
+   conversationId=Number(created.insertId);
+  }
+  if(!conversationId)return res.status(500).json({error:'Could not create legacy conversation'});
+  for(const item of messages){
+   await q('INSERT INTO b4_ai_messages(conversation_id,role,content,provider,model) VALUES(?,?,?,NULL,NULL)',[conversationId,item.role,item.content]);
+  }
+  await q('UPDATE b4_ai_conversations SET updated_at=CURRENT_TIMESTAMP WHERE id=?',[conversationId]);
+  res.set('Cache-Control','no-store');res.json({ok:true,imported:messages.length});
+ }catch(error){console.error('Legacy AI conversation import failed:',error);res.status(500).json({error:'Could not import previous AI conversation'});}
+});
+
 app.get('/api/admin/ai-conversations',requireSuperAdmin,async(req,res)=>{
  try{
   await ensureAiConversationSchema();
@@ -1835,7 +1865,7 @@ app.get('/api/admin/ai-conversations',requireSuperAdmin,async(req,res)=>{
    COUNT(DISTINCT c.id) conversation_count,COUNT(m.id) message_count,MAX(c.updated_at) last_activity
    FROM users u LEFT JOIN b4_ai_conversations c ON c.user_id=u.id
    LEFT JOIN b4_ai_messages m ON m.conversation_id=c.id
-   WHERE u.status='ACTIVE'
+   WHERE u.status='ACTIVE' AND EXISTS(SELECT 1 FROM b4_ai_conversations seen WHERE seen.user_id=u.id)
    GROUP BY u.id,u.display_name,u.official_name,u.role,u.avatar_url
    ORDER BY last_activity DESC,u.display_name ASC`);
   res.set('Cache-Control','no-store');res.json({users});
