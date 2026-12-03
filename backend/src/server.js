@@ -1824,6 +1824,12 @@ async function ensureAiConversationSchema(){
     INDEX idx_b4_ai_messages_conversation(conversation_id,created_at,id),
     CONSTRAINT fk_b4_ai_message_conversation FOREIGN KEY(conversation_id) REFERENCES b4_ai_conversations(id) ON DELETE CASCADE
    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+   await q(`CREATE TABLE IF NOT EXISTS b4_ai_preferences(
+    user_id BIGINT UNSIGNED PRIMARY KEY,
+    preferred_name VARCHAR(60) NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_b4_ai_preferences_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   })().catch(error=>{aiConversationSchemaReady=null;throw error;});
  }
  return aiConversationSchemaReady;
@@ -1943,12 +1949,6 @@ app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
   };
 
   // Keep a student-selected form of address across conversations and devices.
-  await q(`CREATE TABLE IF NOT EXISTS b4_ai_preferences(
-    user_id BIGINT UNSIGNED PRIMARY KEY,
-    preferred_name VARCHAR(60) NULL,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    CONSTRAINT fk_b4_ai_preferences_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
-   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   const explicitNamePatterns=[
     /(?:عايز(?:ك)?|عاوز(?:ك)?|ممكن|لو\s*سمحت)?\s*(?:تناديني|تندهلي|ناديني)\s*(?:باسم\s*|بـ?\s*)[«"“']?([^،.!؟?\n"'»”]{1,60})/i,
     /\b(?:call\s+me|address\s+me\s+as)\s+[“"']?([^,!.?\n"'”]{1,60})/i
