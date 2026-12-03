@@ -1779,15 +1779,30 @@ app.post('/api/teacher-chat/receipts',teacherOnly,async(req,res)=>updateChatRece
 
 app.post('/api/chat/typing',requireAuth,async(req,res)=>{const typing=!!req.body?.typing;if(typing)await q('INSERT INTO chat_typing(user_id,typing) VALUES(?,1) ON DUPLICATE KEY UPDATE typing=1,updated_at=CURRENT_TIMESTAMP',[req.session.userId]);else await q('DELETE FROM chat_typing WHERE user_id=?',[req.session.userId]);res.json({ok:true});});
 app.get('/api/chat/typing',requireAuth,async(req,res)=>{await q('DELETE FROM chat_typing WHERE updated_at < (NOW() - INTERVAL 5 SECOND)');const [users]=await q("SELECT t.user_id,t.updated_at,u.display_name FROM chat_typing t JOIN users u ON u.id=t.user_id WHERE t.typing=1 AND u.status='ACTIVE' ORDER BY t.updated_at DESC");res.json({users});});
+// If Groq hits its daily quota/rate limit, keep Gemini active until the next
+// midnight in Cairo. The next day automatically starts with Groq again.
+let groqFallbackUntil=0;
+function nextCairoMidnightEpoch(){
+  const now=new Date();
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+  const get=t=>parts.find(x=>x.type===t)?.value||'00';
+  const nextDay=new Date(Date.UTC(Number(get('year')),Number(get('month'))-1,Number(get('day'))+1,0,0,0));
+  // Convert Cairo midnight to UTC using the timezone offset valid at that date.
+  const cairoParts=new Intl.DateTimeFormat('en-US',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(nextDay);
+  const val=t=>Number(cairoParts.find(x=>x.type===t)?.value||0);
+  const representedUtc=Date.UTC(val('year'),val('month')-1,val('day'),val('hour'),val('minute'),val('second'));
+  return nextDay.getTime()-(representedUtc-nextDay.getTime());
+}
 app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
-  const [u]=await q('SELECT role,is_super_admin,status FROM users WHERE id=? LIMIT 1',[req.session.userId]);
-  if(!u[0]||u[0].status!=='ACTIVE') return res.status(401).json({error:'Account is not active'});
-  if(u[0].role!=='STUDENT' && !Number(u[0].is_super_admin)) return res.status(403).json({error:'AI is available to B4 students'});
+  const user=await userById(req.session.userId);
+  if(!user||user.status!=='ACTIVE') return res.status(401).json({error:'Account is not active'});
+  if(user.role!=='STUDENT' && !Number(user.is_super_admin)) return res.status(403).json({error:'AI is available to B4 students'});
   const message=String(req.body?.message||'').trim();
   if(!message) return res.status(400).json({error:'Message required'});
   if(message.length>30000)return res.status(400).json({error:'Conversation is too long. Start a new chat or shorten the history.'});
 
-  const instruction='You are B4 AI Assistant for a secondary-school Telecommunication class. Explain academic topics clearly and safely. Do not invent private class data. Prefer Egyptian Arabic for Arabic questions and English for English questions.';
+  const displayName=String(user.display_name||user.official_name||'B4 student').trim();
+  const instruction='You are B4 AI Assistant for a secondary-school Telecommunication class. You are currently speaking with '+displayName+'. Address the student naturally by this name when appropriate, but do not overuse it. If asked who you are speaking with, use this account name. Do not claim to know personal details beyond the account name and the conversation. Explain academic topics clearly and safely. Do not invent private class data. Prefer Egyptian Arabic for Arabic questions and English for English questions.';
   const groqKey=String(process.env.GROQ_API_KEY||'').trim();
   const groqModel=String(process.env.GROQ_MODEL||'openai/gpt-oss-20b').trim();
   const geminiKey=String(process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'').trim();
@@ -1795,9 +1810,8 @@ app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
   const geminiModels=[...new Set([configuredGeminiModel,'gemini-3.8-flash','gemini-3.5-flash-lite'].filter(Boolean))];
   const providerErrors=[];
 
-  // Groq is the primary provider. A missing key or any provider failure
-  // falls through to Gemini so the student can keep the same conversation.
-  if(groqKey){
+  // Groq is primary. A quota/rate-limit fallback stays on Gemini until Cairo midnight.
+  if(groqKey && Date.now()>=groqFallbackUntil){
     try{
       const controller=new AbortController();
       const timeout=setTimeout(()=>controller.abort(),25000);
@@ -1819,6 +1833,10 @@ app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
       if(!response.ok){
         const errorMessage=String(data?.error?.message||data?.message||'Groq request failed');
         providerErrors.push({provider:'groq',status:response.status,message:errorMessage.slice(0,500)});
+        if(response.status===429||/quota|rate.?limit|daily limit|billing limit/i.test(errorMessage)){
+          groqFallbackUntil=nextCairoMidnightEpoch();
+          console.warn('Groq daily limit reached; Gemini fallback remains active until Cairo midnight',{resetAt:new Date(groqFallbackUntil).toISOString()});
+        }
         console.error('Groq AI error',{status:response.status,code:data?.error?.code||data?.error?.type||null,message:errorMessage.slice(0,500),model:groqModel});
       }else{
         const answer=String(data?.choices?.[0]?.message?.content||'').trim();
@@ -1831,9 +1849,11 @@ app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
       providerErrors.push({provider:'groq',status:0,message:messageText.slice(0,500)});
       console.error('Groq AI connection error',{model:groqModel,message:messageText.slice(0,500)});
     }
-  }else{
+  }else if(!groqKey){
     providerErrors.push({provider:'groq',status:0,message:'GROQ_API_KEY is not configured'});
     console.warn('Groq AI skipped: GROQ_API_KEY is not configured');
+  }else{
+    console.info('Groq daily fallback window active; using Gemini until Cairo midnight',{resetAt:new Date(groqFallbackUntil).toISOString()});
   }
 
   // Automatic Gemini fallback for Groq quota/rate limits, overloads,
