@@ -4418,3 +4418,13 @@ header>.search{display:flex;align-items:center;min-height:44px;overflow:visible}
   .b4-ai-jump-bottom{bottom:100px;inset-inline-end:13px;width:39px;height:39px}
 }
 @media(prefers-reduced-motion:reduce){.b4-ai-message{animation:none}.b4-ai-top>.btn,.b4-ai-suggestions button,.b4-ai-composer button{transition:none}}
+
+/* Super Admin-only AI conversation viewer */
+.ai-admin-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 16px}
+.ai-admin-users{align-items:stretch}.ai-admin-user{display:flex;flex-direction:column;gap:13px;min-width:0}
+.ai-admin-user-head{display:flex;align-items:center;gap:12px;min-width:0}.ai-admin-user-head .avatar{width:52px;height:52px;border-radius:17px;flex:0 0 auto}.ai-admin-user-head h2{margin:0 0 4px;overflow-wrap:anywhere}
+.ai-admin-stats{display:flex;gap:8px;flex-wrap:wrap}.ai-admin-stats span{background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:6px 9px;font-size:11px}
+.ai-admin-transcript{display:grid;gap:12px;margin-top:14px}.ai-admin-message{padding:15px;border:1px solid var(--line);border-radius:17px;background:var(--s);min-width:0}.ai-admin-message.assistant{border-color:#8b5cf644;background:linear-gradient(135deg,#8b5cf40c,var(--s))}
+.ai-admin-message-meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:9px;font-size:12px}.ai-admin-message-meta span,.ai-admin-message-meta time{color:var(--m);font-size:10px}.ai-admin-message-meta time{margin-inline-start:auto}
+.ai-admin-message-body{line-height:1.75;overflow-wrap:anywhere;word-break:break-word}.ai-admin-message-body p{margin:0 0 9px}.ai-admin-message-body p:last-child{margin-bottom:0}.ai-admin-message-body pre{max-width:100%;overflow:auto;padding:12px;border-radius:12px;background:var(--s2)}
+@media(max-width:800px){.ai-admin-toolbar{align-items:flex-start}.ai-admin-user-head{align-items:flex-start}.ai-admin-message{padding:12px}}
