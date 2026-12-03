@@ -4191,3 +4191,69 @@ header>.search{display:flex;align-items:center;min-height:44px;overflow:visible}
 .rich-content pre{max-width:100%;overflow:auto;margin:10px 0;padding:12px 14px;border-radius:10px;background:#111827;color:#e5e7eb;direction:ltr;text-align:left}
 .rich-content pre code{background:transparent;border:0;padding:0;color:inherit;white-space:pre}
 .rich-content a{color:var(--p);text-decoration:underline;text-underline-offset:3px}
+
+
+/* B4 AI chat navigation and mixed Arabic/English typography */
+.b4-ai-workspace{position:relative}
+.b4-ai-messages{
+  scroll-behavior:smooth;
+  overscroll-behavior:contain;
+  scroll-padding-block:18px;
+  scrollbar-gutter:stable;
+}
+.b4-ai-jump-bottom{
+  position:absolute;
+  z-index:5;
+  inset-inline-end:clamp(18px,4vw,38px);
+  bottom:104px;
+  width:42px;height:42px;
+  display:grid;place-items:center;
+  border:1px solid var(--line);
+  border-radius:50%;
+  background:var(--s);
+  color:var(--t);
+  box-shadow:0 8px 24px rgba(0,0,0,.18);
+  font-size:22px;font-weight:800;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translateY(8px);
+  transition:opacity .18s ease,transform .18s ease,visibility .18s ease;
+}
+.b4-ai-jump-bottom.show{
+  opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0);
+}
+.b4-ai-jump-bottom:hover{border-color:#a855f7;color:#c4b5fd}
+.b4-ai-text{
+  direction:auto;
+  unicode-bidi:plaintext;
+  text-align:start;
+  line-height:1.9;
+  overflow-wrap:anywhere;
+  word-break:normal;
+  min-width:0;
+}
+.b4-ai-text p,.b4-ai-text li,.b4-ai-text h1,.b4-ai-text h2,.b4-ai-text h3,
+.b4-ai-text blockquote{
+  unicode-bidi:plaintext;
+  text-align:start;
+  overflow-wrap:anywhere;
+}
+.b4-ai-text a,.b4-ai-text code:not(pre code){
+  unicode-bidi:isolate;
+  overflow-wrap:anywhere;
+}
+.b4-ai-text code:not(pre code){
+  direction:ltr;
+  display:inline-block;
+  max-width:100%;
+}
+.b4-ai-text pre,.b4-ai-text pre code{
+  direction:ltr;
+  unicode-bidi:isolate;
+  text-align:left;
+}
+.b4-ai-message,.b4-ai-bubble{min-width:0}
+.b4-ai-bubble{overflow:hidden}
+@media(max-width:600px){
+  .b4-ai-jump-bottom{width:40px;height:40px;bottom:96px;inset-inline-end:14px}
+  .b4-ai-text{font-size:14px;line-height:1.85}
+}
