@@ -291,10 +291,14 @@ const B4_ROUTE_PATHS={
 };
 function b4PathForView(view){
   if(view==='subject'&&Number(S.subjectId)>0)return '/subjects/'+Number(S.subjectId);
+  if(['exam-fullscreen','exam-run','exam-locked','exam-unavailable','exam-result','exam-answers','exam-review'].includes(view)){
+    const examId=Number(S.pendingExamId||S.examRun?.id||S.examResult?.exam_id||S.examReview?.exam_id||S.examAnswers?.exam_id||0);
+    return examId?'/exam/'+examId:'/exam';
+  }
   return B4_ROUTE_PATHS[view]||B4_ROUTE_PATHS.dashboard;
 }
 function b4ReadRoute(pathname){
-  const path=('/'+String(pathname||'/').split('?')[0].split('#')[0]).replace(/\/+$/,'')||'/';
+  const path=String(pathname||'/').split('?')[0].split('#')[0].replace(/\\/+$/,'')||'/';
   if(path==='/')return {view:null,id:0};
   const direct=Object.entries(B4_ROUTE_PATHS).find(([,url])=>url===path);
   if(direct)return {view:direct[0],id:0};
