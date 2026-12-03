@@ -278,6 +278,32 @@ function confirmAction(message,options={}){
 }
 const can=p=>{if(!S.me)return false;if(Number(S.me.is_super_admin)===1)return true;return (S.me.permissions||[]).includes(p)};
 const nav=[['dashboard','⌂'],['students','♙'],['teachers','♟'],['subjects','▣'],['schedule','◫'],['assignments','✓'],['resources','▤'],['exams','⌁'],['announcements','◈'],['chat','◌'],];
+const B4_ROUTE_PATHS={
+  dashboard:'/',students:'/students',teachers:'/teachers',subjects:'/subjects',schedule:'/schedule',
+  assignments:'/assignments',resources:'/resources',exams:'/exam',announcements:'/announcements',
+  chat:'/chat',teacherChat:'/teacher-chat',admin:'/admin',teacherCenter:'/teacher-center',
+  settings:'/settings',reportBug:'/report-bug',developers:'/developers',
+  'admin:reports':'/admin/reports','admin:accounts':'/admin/accounts','admin:permissions':'/admin/permissions',
+  'admin:roles':'/admin/roles','admin:students':'/admin/students','admin:teachers':'/admin/teachers',
+  'admin:subjects':'/admin/subjects','admin:schedule':'/admin/schedule','admin:keys':'/admin/keys',
+  'admin:badges':'/admin/badges','admin:admins':'/admin/admins','admin:logs':'/admin/logs',
+  'admin:site':'/admin/site','teacher:exam-logs':'/teacher-center/exam-logs'
+};
+function b4PathForView(view){
+  if(view==='subject'&&Number(S.subjectId)>0)return '/subjects/'+Number(S.subjectId);
+  return B4_ROUTE_PATHS[view]||B4_ROUTE_PATHS.dashboard;
+}
+function b4ReadRoute(pathname){
+  const path=('/'+String(pathname||'/').split('?')[0].split('#')[0]).replace(/\\/+$/,'')||'/';
+  if(path==='/')return {view:null,id:0};
+  const direct=Object.entries(B4_ROUTE_PATHS).find(([,url])=>url===path);
+  if(direct)return {view:direct[0],id:0};
+  let m=path.match(/^\\/subjects\\/(\\d+)$/);if(m)return {view:'subject',id:Number(m[1])};
+  m=path.match(/^\\/assignments\\/(\\d+)$/);if(m)return {view:'assignments',id:Number(m[1])};
+  m=path.match(/^\\/exam\\/(\\d+)$/);if(m)return {view:'exams',id:Number(m[1]),examId:Number(m[1])};
+  return {view:null,id:0};
+}
+
 function go(v){
   if(!S.me&&!['students','teachers','subjects','schedule','developers','reportBug'].includes(v)){loginModal();return}
   if(S.view==='exam-run'&&v!=='exam-run'&&isExamCameraCaptureActive())return;
@@ -1284,7 +1310,7 @@ function render(){
   window.b4SaveView?.(S.view);
   // Keep the browser history aligned with in-app navigation so Android Back returns to the previous B4 view.
   if(!window.b4HandlingPopState && S.view && history.state?.b4View!==S.view){
-    history.pushState({...(history.state||{}),b4View:S.view},'',location.href);
+    history.pushState({...(history.state||{}),b4View:S.view},'',b4PathForView(S.view));
   }
   document.documentElement.dataset.theme=S.theme;
   document.documentElement.classList.toggle('dark',S.theme==='dark');
@@ -3089,13 +3115,12 @@ function cancelReply(){window.replyTo=null;const i=$('#chatInput');if(i){i.value
 window.addEventListener('beforeunload',()=>clearInterval(window.examTimer));
 startSiteLockWatcher();
 document.addEventListener('DOMContentLoaded',async()=>{
-const params=new URLSearchParams(location.search);const accountLinkToken=params.get('account-link');if(accountLinkToken){const clean=new URL(location.href);clean.searchParams.delete('account-link');history.replaceState(history.state||{},'',clean.pathname+clean.search+clean.hash);try{await api('/api/auth/account-link/'+encodeURIComponent(accountLinkToken),{method:'POST'});toast('Account access granted ✓')}catch(e){toast(e.message||'This account link is invalid, expired, or already used')}}const requestedView=params.get('view');const requestedId=Number(params.get('id')||0);const requestedExamId=Number(params.get('exam')||((requestedView==='exams')?requestedId:0)||0);if(requestedExamId){const cleanUrl=new URL(location.href);cleanUrl.searchParams.delete('exam');cleanUrl.searchParams.delete('view');cleanUrl.searchParams.delete('id');history.replaceState(history.state||{},'',cleanUrl.pathname+cleanUrl.search+cleanUrl.hash)}const restoredView=window.b4RestoreView?.();if(['dashboard','students','teachers','subjects','schedule','assignments','resources','exams','announcements','chat','teacherChat','admin','teacherCenter','settings','developers'].includes(requestedView))S.view=requestedView;else if(restoredView)S.view=restoredView;
+const params=new URLSearchParams(location.search);const accountLinkToken=params.get('account-link');if(accountLinkToken){const clean=new URL(location.href);clean.searchParams.delete('account-link');history.replaceState(history.state||{},'',clean.pathname+clean.search+clean.hash);try{await api('/api/auth/account-link/'+encodeURIComponent(accountLinkToken),{method:'POST'});toast('Account access granted ✓')}catch(e){toast(e.message||'This account link is invalid, expired, or already used')}}const route=b4ReadRoute(location.pathname);const requestedView=params.get('view')||route.view;const requestedId=Number(params.get('id')||route.id||0);const requestedExamId=Number(params.get('exam')||route.examId||((requestedView==='exams')?requestedId:0)||0);if(requestedExamId){const cleanUrl=new URL(location.href);cleanUrl.searchParams.delete('exam');cleanUrl.searchParams.delete('view');cleanUrl.searchParams.delete('id');history.replaceState(history.state||{},'',cleanUrl.pathname+cleanUrl.search+cleanUrl.hash)}const restoredView=window.b4RestoreView?.();if(['dashboard','students','teachers','subjects','subject','schedule','assignments','resources','exams','announcements','chat','teacherChat','admin','teacherCenter','settings','reportBug','developers','admin:reports','admin:accounts','admin:permissions','admin:roles','admin:students','admin:teachers','admin:subjects','admin:schedule','admin:keys','admin:badges','admin:admins','admin:logs','admin:site','teacher:exam-logs'].includes(requestedView))S.view=requestedView;else if(restoredView)S.view=restoredView;if(S.view==='subject'&&requestedId)S.subjectId=requestedId;
 // Establish the current page as the starting point, then restore prior in-app views on browser Back.
 history.replaceState({...(history.state||{}),b4View:S.view},'',location.href);
 window.addEventListener('popstate',event=>{
   if($('#back')?.classList.contains('show')){close(true);return}
-  const target=event.state?.b4View;
-  if(typeof target!=='string')return;
+  const route=b4ReadRoute(location.pathname);\n  const target=typeof event.state?.b4View==='string'?event.state.b4View:route.view;\n  if(typeof target!=='string')return;\n  if(target==='subject'&&route.id)S.subjectId=route.id;
   if(S.view==='exam-run'&&target!=='exam-run'&&isExamCameraCaptureActive()){
     history.pushState({...(history.state||{}),b4View:'exam-run'},'',location.href);
     return;
