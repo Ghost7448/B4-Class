@@ -1335,7 +1335,7 @@ function render(){
   if(v==='dashboard')animateDashboardStats();
   applySuperAdminCrown();
   if(S.me?.avatar_url&&$('#topAvatar'))$('#topAvatar').src=S.me.avatar_url;
-  if(v==='chat'){chatLoop();setupChatPosition('messages');setupChatJumpButton('messages','chatJumpBottom')}if(v==='ai'){window.b4AiMessages=window.b4AiMessages||b4AiLoad();}
+  if(v==='chat'){chatLoop();setupChatPosition('messages');setupChatJumpButton('messages','chatJumpBottom')}if(v==='ai'){window.b4AiMessages=window.b4AiMessages||b4AiLoad();requestAnimationFrame(()=>{const box=$('#b4AiMessages');if(!box)return;box.scrollTop=box.scrollHeight;b4AiSetupScroll()})}
   if(v==='teacherChat'){teacherChatLoop();setupChatPosition('teacherMessages');setupChatJumpButton('teacherMessages','teacherChatJumpBottom')}
   if(v==='teacher:exam-logs')teacherExamLogsLoad();if(v.startsWith('admin:'))adminLoad(v.slice(6));
   if(v==='assignments')startAssignmentCountdown();
@@ -1789,11 +1789,18 @@ function b4AiMessageHTML(item){
 function aiChatV(){
   window.b4AiMessages=b4AiLoad();
   const messages=window.b4AiMessages;
-  return '<section class="b4-ai-page"><header class="b4-ai-top"><button class="btn ghost" onclick="go(\'dashboard\')">← '+(S.lang==='ar'?'العودة إلى B4':'Back to B4')+'</button><div class="b4-ai-brand"><span class="b4-ai-mark">✦</span><div><b>B4 AI</b><small>'+(S.lang==='ar'?'مساعدك الدراسي الذكي':'Your AI study companion')+'</small></div></div></header><div class="b4-ai-workspace"><div class="b4-ai-heading"><span class="b4-ai-eyebrow">B4 • TELECOMMUNICATION</span><h1>'+(messages.length?(S.lang==='ar'?'محادثتك مع B4 AI':'Your conversation with B4 AI'):(S.lang==='ar'?'أهلاً بيك، أقدر أساعدك في إيه؟':'What can I help you with today?'))+'</h1><p>'+(S.lang==='ar'?'اسأل عن دروس الاتصالات أو اطلب شرحًا وأمثلة خطوة بخطوة.':'Ask about Telecommunication lessons, explanations, examples, or step-by-step help.')+'</p></div><div id="b4AiMessages" class="b4-ai-messages">'+(messages.length?messages.map(b4AiMessageHTML).join(''):'<div class="b4-ai-empty"><div class="b4-ai-empty-icon">✦</div><h2>'+(S.lang==='ar'?'ابدأ سؤال جديد':'Start a new conversation')+'</h2><p>'+(S.lang==='ar'?'اكتب سؤالك تحت، وB4 AI هيساعدك تفهمه.':'Write your question below and B4 AI will help you understand it.')+'</p><div class="b4-ai-suggestions"><button onclick="b4AiPrompt(\'اشرح لي أساسيات الألياف الضوئية\')">شرح درس</button><button onclick="b4AiPrompt(\'اعمل لي ملخص لأهم النقاط\')">تلخيص</button><button onclick="b4AiPrompt(\'اختبرني في درس الاتصالات\')">اختبرني</button></div></div>')+'</div><form class="b4-ai-composer" action="#" novalidate><textarea id="b4AiInput" rows="1" maxlength="4000" dir="auto" placeholder="'+(S.lang==='ar'?'اكتب سؤالك هنا...':'Ask B4 AI anything...')+'" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button id="b4AiSend" class="btn primary" type="submit" aria-label="Send">➤</button></form><p class="b4-ai-disclaimer">'+(S.lang==='ar'?'قد يخطئ الذكاء الاصطناعي؛ راجع المعلومات المهمة من مصادرك الدراسية.':'AI can make mistakes. Verify important information with your study materials.')+'</p></div></section>';
+  return '<section class="b4-ai-page"><header class="b4-ai-top"><button class="btn ghost" onclick="go(\'dashboard\')">← '+(S.lang==='ar'?'العودة إلى B4':'Back to B4')+'</button><div class="b4-ai-brand"><span class="b4-ai-mark">✦</span><div><b>B4 AI</b><small>'+(S.lang==='ar'?'مساعدك الدراسي الذكي':'Your AI study companion')+'</small></div></div></header><div class="b4-ai-workspace"><div class="b4-ai-heading"><span class="b4-ai-eyebrow">B4 • TELECOMMUNICATION</span><h1>'+(messages.length?(S.lang==='ar'?'محادثتك مع B4 AI':'Your conversation with B4 AI'):(S.lang==='ar'?'أهلاً بيك، أقدر أساعدك في إيه؟':'What can I help you with today?'))+'</h1><p>'+(S.lang==='ar'?'اسأل عن دروس الاتصالات أو اطلب شرحًا وأمثلة خطوة بخطوة.':'Ask about Telecommunication lessons, explanations, examples, or step-by-step help.')+'</p></div><div id="b4AiMessages" class="b4-ai-messages">'+(messages.length?messages.map(b4AiMessageHTML).join(''):'<div class="b4-ai-empty"><div class="b4-ai-empty-icon">✦</div><h2>'+(S.lang==='ar'?'ابدأ سؤال جديد':'Start a new conversation')+'</h2><p>'+(S.lang==='ar'?'اكتب سؤالك تحت، وB4 AI هيساعدك تفهمه.':'Write your question below and B4 AI will help you understand it.')+'</p><div class="b4-ai-suggestions"><button onclick="b4AiPrompt(\'اشرح لي أساسيات الألياف الضوئية\')">شرح درس</button><button onclick="b4AiPrompt(\'اعمل لي ملخص لأهم النقاط\')">تلخيص</button><button onclick="b4AiPrompt(\'اختبرني في درس الاتصالات\')">اختبرني</button></div></div>')+'</div><button id="b4AiJumpBottom" class="b4-ai-jump-bottom" type="button" onclick="jumpChatBottom('b4AiMessages')" aria-label="Scroll to latest message" title="Scroll to latest message">↓</button><form class="b4-ai-composer" action="#" novalidate><textarea id="b4AiInput" rows="1" maxlength="4000" dir="auto" placeholder="'+(S.lang==='ar'?'اكتب سؤالك هنا...':'Ask B4 AI anything...')+'" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button id="b4AiSend" class="btn primary" type="submit" aria-label="Send">➤</button></form><p class="b4-ai-disclaimer">'+(S.lang==='ar'?'قد يخطئ الذكاء الاصطناعي؛ راجع المعلومات المهمة من مصادرك الدراسية.':'AI can make mistakes. Verify important information with your study materials.')+'</p></div></section>';
 }
 function b4AiNewChat(){
   if(!confirm(S.lang==='ar'?'تبدأ محادثة جديدة؟':'Start a new chat?'))return;
   window.b4AiMessages=[];b4AiSave();render();
+}
+function b4AiSetupScroll(){
+  const box=$('#b4AiMessages'),button=$('#b4AiJumpBottom');
+  if(!box||!button)return;
+  const update=()=>button.classList.toggle('show',box.scrollHeight-box.scrollTop-box.clientHeight>120);
+  if(!box.__b4AiScrollBound){box.__b4AiScrollBound=true;box.addEventListener('scroll',update,{passive:true})}
+  update();
 }
 function b4AiPrompt(value){const input=$('#b4AiInput');if(input){input.value=value;input.focus()}}
 async function b4AiSend(e){
@@ -1805,7 +1812,7 @@ async function b4AiSend(e){
   window.b4AiMessages.push({role:'user',content:message});
   b4AiSave();input.value='';window.b4AiLoading=true;
   const box=$('#b4AiMessages');if(box)box.innerHTML=window.b4AiMessages.map(b4AiMessageHTML).join('')+'<div class="b4-ai-thinking"><span></span><span></span><span></span> '+(S.lang==='ar'?'B4 AI بيفكر...':'B4 AI is thinking...')+'</div>';
-  if(box)box.scrollTop=box.scrollHeight;if(send)send.disabled=true;
+  if(box){box.scrollTop=box.scrollHeight;b4AiSetupScroll()}if(send)send.disabled=true;
   try{
     const history=window.b4AiMessages.slice(-13,-1).map(x=>(x.role==='user'?'Student: ':'B4 AI: ')+x.content).join('\n');
     const prompt=(history?'Previous conversation:\n'+history+'\n\n':'')+'Student: '+message+'\nB4 AI:';
@@ -1815,7 +1822,7 @@ async function b4AiSend(e){
     window.b4AiMessages.push({role:'assistant',content:d.answer||'No answer returned.'});
     b4AiSave();
   }catch(x){window.b4AiMessages.push({role:'assistant',content:(S.lang==='ar'?'حصلت مشكلة: ':'Something went wrong: ')+x.message});b4AiSave()}
-  finally{window.b4AiLoading=false;const next=$('#b4AiMessages');if(next){next.innerHTML=window.b4AiMessages.map(b4AiMessageHTML).join('');next.scrollTop=next.scrollHeight}if(send)send.disabled=false}
+  finally{window.b4AiLoading=false;const next=$('#b4AiMessages');if(next){next.innerHTML=window.b4AiMessages.map(b4AiMessageHTML).join('');next.scrollTop=next.scrollHeight;b4AiSetupScroll()}if(send)send.disabled=false}
 }
 // Handle B4 AI submits in capture phase so no browser-native form navigation can refresh the app.
 if(!window.b4AiSubmitGuardInstalled){
