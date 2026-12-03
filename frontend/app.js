@@ -2766,9 +2766,11 @@ function examRunV(){
     }else if(type==='TRUE_FALSE'){
       body=`<div class="exam-choice-list tf-list"><label class="exam-choice true"><input type="radio" name="q${q.id}" value="TRUE" ${savedAnswer==='TRUE'?'checked':''} onchange="queueExamAnswerSave(${Number(r.id)})"><span class="choice-icon">✓</span><span>True</span></label><label class="exam-choice false"><input type="radio" name="q${q.id}" value="FALSE" ${savedAnswer==='FALSE'?'checked':''} onchange="queueExamAnswerSave(${Number(r.id)})"><span class="choice-icon">✕</span><span>False</span></label></div>`;
     }else if(type==='LONG'){
-      const hasPhoto=(r.imageQuestionIds||[]).map(String).includes(String(q.id));
-      const photoUrl=API+'/api/exams/'+Number(r.id)+'/questions/'+Number(q.id)+'/image';
-      body=`<div class="exam-photo-answer"><span class="exam-photo-label">Your handwritten answer</span><p class="muted">Write your answer on paper, then take a clear photo.</p><input id="examLongPhoto${q.id}" class="exam-photo-input" type="file" accept="image/*" capture="environment" onpointerdown="beginExamCameraCapture()" ontouchstart="beginExamCameraCapture()" onclick="beginExamCameraCapture()" onchange="uploadLongAnswerPhoto(event,${Number(r.id)},${Number(q.id)})" oncancel="cancelExamCameraCapture()"><label class="btn primary exam-photo-button" for="examLongPhoto${q.id}" onpointerdown="beginExamCameraCapture()" ontouchstart="beginExamCameraCapture()" onclick="beginExamCameraCapture()">📷 ${hasPhoto?'Retake answer photo':'Open camera & take photo'}</label><div id="examLongPhotoStatus${q.id}" class="muted exam-photo-status">${hasPhoto?'Photo saved ✓':'No photo uploaded yet'}</div><img id="examLongPhotoPreview${q.id}" class="exam-photo-preview" ${hasPhoto?'src="'+photoUrl+'"':'hidden'} alt="Your answer photo"></div>`;
+      const photos=r.imagesByQuestion?.[String(q.id)]||[];
+      const legacyPhoto=(r.imageQuestionIds||[]).map(String).includes(String(q.id))&&photos.length===0;
+      const photoPreviews=photos.map(photo=>'<img class="exam-photo-preview" src="'+API+'/api/exams/'+Number(r.id)+'/questions/'+Number(q.id)+'/images/'+Number(photo.id)+'?v='+Number(photo.id)+'" alt="Your answer photo" loading="lazy">').join('');
+      const legacyPreview=legacyPhoto?'<img class="exam-photo-preview" src="'+API+'/api/exams/'+Number(r.id)+'/questions/'+Number(q.id)+'/image" alt="Previously uploaded answer photo">':'';
+      body=`<div class="exam-photo-answer"><span class="exam-photo-label">Long answer</span><p class="muted">Write your answer here, and optionally attach multiple photos of your work.</p><label class="exam-answer-box"><span>Your written answer</span><textarea name="q${q.id}" rows="6" oninput="queueExamAnswerSave(${Number(r.id)})" placeholder="Write your answer here…">${esc(savedAnswer)}</textarea></label><input id="examLongPhoto${q.id}" class="exam-photo-input" type="file" accept="image/*" multiple onchange="uploadLongAnswerPhoto(event,${Number(r.id)},${Number(q.id)})"><label class="btn primary exam-photo-button" for="examLongPhoto${q.id}">📎 Add photos</label><div id="examLongPhotoStatus${q.id}" class="muted exam-photo-status">${photos.length+(legacyPhoto?1:0)} photo(s) attached</div><div id="examLongPhotoPreviews${q.id}" class="exam-photo-previews">${legacyPreview}${photoPreviews}</div></div>`;
     }else{
       body=`<label class="exam-answer-box"><span>Your answer</span><textarea name="q${q.id}" rows="4" oninput="queueExamAnswerSave(${Number(r.id)})" placeholder="Write your short answer here…">${esc(savedAnswer)}</textarea></label>`;
     }
@@ -2822,23 +2824,23 @@ async function compressExamPhoto(file){
   return new File([blob],'exam-answer.jpg',{type:'image/jpeg',lastModified:Date.now()});
 }
 async function uploadLongAnswerPhoto(event,examId,questionId){
-  const input=event.target,file=input.files?.[0];
-  finishExamCameraCapture(!!file);
-  if(!file)return;
-  const status=$('#examLongPhotoStatus'+questionId),preview=$('#examLongPhotoPreview'+questionId);
-  if(status)status.textContent='Compressing photo…';
+  const input=event.target,files=[...(input.files||[])];if(!files.length)return;
+  const status=$('#examLongPhotoStatus'+questionId),preview=$('#examLongPhotoPreviews'+questionId);
+  if(status)status.textContent='Uploading '+files.length+' photo(s)…';
+  let uploaded=0;
   try{
-    const compressed=await compressExamPhoto(file);
-    const fd=new FormData();fd.append('image',compressed);
-    const response=await fetch(API+'/api/exams/'+examId+'/questions/'+questionId+'/image',{method:'POST',credentials:'include',body:fd});
-    let data={};try{data=await response.json()}catch{}
-    if(!response.ok)throw new Error(data.error||'Photo upload failed');
-    const ids=new Set((S.examRun?.imageQuestionIds||[]).map(String));ids.add(String(questionId));
-    S.examRun.imageQuestionIds=[...ids];
-    if(preview){preview.src=API+'/api/exams/'+examId+'/questions/'+questionId+'/image?t='+Date.now();preview.hidden=false}
-    if(status)status.textContent='Photo saved ✓ ('+Math.max(1,Math.round(data.sizeBytes/1024))+' KB)';
-    const label=document.querySelector('label[for="examLongPhoto'+questionId+'"]');if(label)label.textContent='📷 Retake answer photo';
-  }catch(e){if(status)status.textContent=e.message;toast(e.message)}
+    for(const file of files){
+      const compressed=await compressExamPhoto(file),fd=new FormData();fd.append('image',compressed);
+      const response=await fetch(API+'/api/exams/'+examId+'/questions/'+questionId+'/image',{method:'POST',credentials:'include',body:fd});
+      let data={};try{data=await response.json()}catch{}
+      if(!response.ok)throw new Error(data.error||'Photo upload failed');uploaded++;
+    }
+    const ids=new Set((S.examRun?.imageQuestionIds||[]).map(String));ids.add(String(questionId));S.examRun.imageQuestionIds=[...ids];
+    const list=await api('/api/exams/'+examId+'/questions/'+questionId+'/images',{cache:'no-store'});
+    S.examRun.imagesByQuestion=S.examRun.imagesByQuestion||{};S.examRun.imagesByQuestion[String(questionId)]=list.images||[];
+    if(preview)preview.innerHTML=(list.images||[]).map(photo=>'<img class="exam-photo-preview" src="'+API+'/api/exams/'+examId+'/questions/'+questionId+'/images/'+photo.id+'?v='+photo.id+'" alt="Your answer photo" loading="lazy">').join('');
+    if(status)status.textContent=(list.images||[]).length+' photo(s) saved ✓';
+  }catch(e){if(status)status.textContent=e.message;toast(uploaded+' photo(s) uploaded. '+e.message)}
   finally{input.value=''}
 }
 let examSaveTimer=null;
@@ -3016,7 +3018,9 @@ function examAnswersV(){
     const state=pending?'pending':(q.is_correct?'correct':'incorrect');
     const status=pending?(manual?'Pending teacher review':'Not graded'):(q.is_correct?'✓ Correct':'✕ Incorrect');
     const answerToShow=manual?(pending?'Not graded yet':(q.teacher_correct_answer||'Correct — no correction needed')):(q.correct_answer||q.auto_correct_answer||'Correct answer was not saved');
-    return '<article class="exam-answer-review '+state+'"><div class="head"><div><div class="exam-question-meta"><span class="question-number">Question '+(i+1)+'</span><span class="badge exam-type-badge">'+esc(type)+'</span></div><h3>'+esc(q.question_text)+'</h3></div><span class="answer-status">'+status+'</span></div><div class="answer-review-grid"><div class="answer-review-box"><small>Your answer</small><p>'+esc(q.answer_text||((q.question_type==='LONG'&&Number(q.image_size_bytes)>0)?'Photo answer attached':'No answer'))+'</p>'+(q.question_type==='LONG'&&Number(q.image_size_bytes)>0?'<img class="exam-review-photo" src="'+API+'/api/exams/'+Number(r.examId)+'/questions/'+q.id+'/image" alt="Your submitted answer">':'')+'</div><div class="answer-review-box"><small>'+((!manual)?'Correct answer':'Teacher answer')+'</small><p>'+esc(answerToShow)+'</p></div></div></article>';
+    const answerPhotos=(q.images||[]).map(photo=>'<img class="exam-review-photo" src="'+API+'/api/exams/'+Number(r.examId)+'/questions/'+q.id+'/images/'+photo.id+'" alt="Your submitted answer">').join('');
+    const legacyPhoto=(Number(q.image_size_bytes)>0&&!(q.images||[]).length?'<img class="exam-review-photo" src="'+API+'/api/exams/'+Number(r.examId)+'/questions/'+q.id+'/image" alt="Previously submitted answer">':'');
+    return '<article class="exam-answer-review '+state+'"><div class="head"><div><div class="exam-question-meta"><span class="question-number">Question '+(i+1)+'</span><span class="badge exam-type-badge">'+esc(type)+'</span></div><h3>'+esc(q.question_text)+'</h3></div><span class="answer-status">'+status+'</span></div><div class="answer-review-grid"><div class="answer-review-box"><small>Your answer</small><p>'+esc(q.answer_text||((q.question_type==='LONG'&&Number(q.image_size_bytes)>0)?'Photo answer attached':'No answer'))+'</p>'+answerPhotos+legacyPhoto+'</div><div class="answer-review-box"><small>'+((!manual)?'Correct answer':'Teacher answer')+'</small><p>'+esc(answerToShow)+'</p></div></div></article>';
   }).join('')+'</div>';
 }
 function startExamTeacherRefresh(examId,attemptId=null){
@@ -3097,7 +3101,9 @@ function examReviewV(){
       const type=q.question_type==='TRUE_FALSE'?'TRUE/FALSE':(q.question_type||'MCQ');
       const answer=manual?(pending?'Awaiting teacher grading':(q.teacher_correct_answer||'Correct — no correction needed')):(q.correct_answer||q.auto_correct_answer||'Correct answer was not saved');
       const result=pending?'• Awaiting teacher grading':(q.is_correct?'✓ Correct':'✕ Incorrect')+' • '+Number(q.points_awarded||0)+' / '+Number(q.points||0);
-      return '<article class="card review-question"><div class="head"><div class="exam-question-meta"><span class="question-number">Question '+(i+1)+'</span><span class="badge exam-type-badge">'+esc(type)+'</span></div></div><h3>'+esc(q.question_text)+'</h3><div class="answer-block"><small>Student answer</small><p>'+esc(q.answer_text||((q.question_type==='LONG'&&Number(q.image_size_bytes)>0)?'Photo answer attached':'No answer'))+'</p>'+(q.question_type==='LONG'&&Number(q.image_size_bytes)>0?'<div class="exam-review-photo-wrap"><a class="exam-review-photo-open" href="'+API+'/api/admin/exams/'+examId+'/submissions/'+attemptId+'/questions/'+q.id+'/image" target="_blank" rel="noopener">↗ Open full image</a><a class="exam-review-photo-link" href="'+API+'/api/admin/exams/'+examId+'/submissions/'+attemptId+'/questions/'+q.id+'/image" target="_blank" rel="noopener" aria-label="Open student answer image"><img class="exam-review-photo" src="'+API+'/api/admin/exams/'+examId+'/submissions/'+attemptId+'/questions/'+q.id+'/image" alt="Student handwritten answer" loading="lazy" decoding="async"></a></div>':'')+'</div><div class="answer-block"><small>Correct answer</small><p>'+esc(answer)+'</p></div>'+ (manual?'<div class="manual-grade-panel"><div class="answer-result '+(pending?'not-graded':(q.is_correct?'correct':'incorrect'))+'">'+result+'</div><button class="btn primary" onclick="examGradeModal('+examId+','+attemptId+','+q.id+')">Grade Answer</button></div>':'<div class="answer-result '+(q.is_correct?'correct':'incorrect')+'">'+(q.is_correct?'✓ Correct':'✕ Incorrect')+' • '+Number(q.points_awarded||0)+' / '+Number(q.points||0)+'</div>')+'</article>';
+      const photoList=(q.images||[]).map(photo=>{const url=API+'/api/admin/exams/'+examId+'/submissions/'+attemptId+'/questions/'+q.id+'/images/'+photo.id;return '<a class="exam-review-photo-link" href="'+url+'" target="_blank" rel="noopener"><img class="exam-review-photo" src="'+url+'" alt="Student answer photo" loading="lazy"></a>';}).join('');
+    const legacyPhoto=(Number(q.image_size_bytes)>0&&!(q.images||[]).length)?'<a class="exam-review-photo-link" href="'+API+'/api/admin/exams/'+examId+'/submissions/'+attemptId+'/questions/'+q.id+'/image" target="_blank" rel="noopener"><img class="exam-review-photo" src="'+API+'/api/admin/exams/'+examId+'/submissions/'+attemptId+'/questions/'+q.id+'/image" alt="Previously submitted answer photo"></a>':'';
+    return '<article class="card review-question"><div class="head"><div class="exam-question-meta"><span class="question-number">Question '+(i+1)+'</span><span class="badge exam-type-badge">'+esc(type)+'</span></div></div><h3>'+esc(q.question_text)+'</h3><div class="answer-block"><small>Student answer</small><p>'+esc(q.answer_text||((q.question_type==='LONG'&&Number(q.image_size_bytes)>0)?'Photo answer attached':'No answer'))+'</p>'+(photoList||legacyPhoto?'<div class="exam-review-photo-wrap">'+photoList+legacyPhoto+'</div>':'')+'</div><div class="answer-block"><small>Correct answer</small><p>'+esc(answer)+'</p></div>'+ (manual?'<div class="manual-grade-panel"><div class="answer-result '+(pending?'not-graded':(q.is_correct?'correct':'incorrect'))+'">'+result+'</div><button class="btn primary" onclick="examGradeModal('+examId+','+attemptId+','+q.id+')">Grade Answer</button></div>':'<div class="answer-result '+(q.is_correct?'correct':'incorrect')+'">'+(q.is_correct?'✓ Correct':'✕ Incorrect')+' • '+Number(q.points_awarded||0)+' / '+Number(q.points||0)+'</div>')+'</article>';
     }).join('')+'</div>';;
   }
   return title('Exam submissions','Choose a student to review their full answers.',`<button class="btn ghost" onclick="go('exams')">← Back</button>`)+
