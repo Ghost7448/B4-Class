@@ -409,6 +409,8 @@ async function ensurePermissionSchema() {
   if(!examImageNames.has('image_data')) await q("ALTER TABLE exam_answers ADD COLUMN image_data LONGBLOB NULL");
   if(!examImageNames.has('image_mime_type')) await q("ALTER TABLE exam_answers ADD COLUMN image_mime_type VARCHAR(40) NULL");
   if(!examImageNames.has('image_size_bytes')) await q("ALTER TABLE exam_answers ADD COLUMN image_size_bytes INT UNSIGNED NULL");
+  await q("CREATE TABLE IF NOT EXISTS exam_answer_images (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, answer_id BIGINT UNSIGNED NOT NULL, image_data LONGBLOB NOT NULL, mime_type VARCHAR(40) NOT NULL, size_bytes INT UNSIGNED NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX idx_exam_answer_images_answer(answer_id), CONSTRAINT fk_exam_answer_images_answer FOREIGN KEY(answer_id) REFERENCES exam_answers(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  await q("INSERT INTO exam_answer_images(answer_id,image_data,mime_type,size_bytes) SELECT id,image_data,COALESCE(image_mime_type,'image/jpeg'),COALESCE(image_size_bytes,OCTET_LENGTH(image_data)) FROM exam_answers WHERE image_data IS NOT NULL AND NOT EXISTS (SELECT 1 FROM exam_answer_images x WHERE x.answer_id=exam_answers.id)");
 
   for(const [name,definition] of Object.entries({type:"VARCHAR(50) NOT NULL DEFAULT 'system'",entity_id:'BIGINT UNSIGNED NULL',target_url:'VARCHAR(500) NULL'})){
     const [col]=await q("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME=? LIMIT 1",[name]);
@@ -1632,11 +1634,13 @@ app.get('/api/admin/exams/:id/submissions/:attemptId',requirePermission('MANAGE_
   const [questions]=await q(`SELECT q.id,q.question_text,q.question_type,q.options_json,q.correct_answer,q.correct_answer AS auto_correct_answer,q.points, ans.answer_text,ans.is_correct,ans.points_awarded,ans.teacher_correct_answer,ans.image_size_bytes, CASE WHEN ans.is_correct IS NULL THEN 0 ELSE 1 END AS graded FROM exam_questions q
     LEFT JOIN exam_answers ans ON ans.question_id=q.id AND ans.attempt_id=?
     WHERE q.exam_id=? ORDER BY q.sort_order`,[attemptId,examId]);
+  const [photoRows]=await q('SELECT ea.question_id,ai.id,ai.size_bytes FROM exam_answer_images ai JOIN exam_answers ea ON ea.id=ai.answer_id WHERE ea.attempt_id=? ORDER BY ai.id',[attemptId]);
+  const photosByQuestion={};for(const photo of photoRows)(photosByQuestion[String(photo.question_id)]??=[]).push({id:Number(photo.id),sizeBytes:Number(photo.size_bytes)});
   const total=questions.reduce((n,x)=>n+Number(x.points||0),0);
   const currentScore=questions.reduce((n,x)=>n+(x.is_correct===1||x.is_correct===true?Number(x.points||0):0),0);
   attemptRows[0].score=currentScore;
   res.json({attempt:attemptRows[0],total,percent:total?Math.round(currentScore/total*100):0,securityEvents,
-    questions:questions.map(x=>({...x,options_json:typeof x.options_json==='string'?(JSON.parse(x.options_json||'[]')):(x.options_json||[])}))});
+    questions:questions.map(x=>({...x,images:photosByQuestion[String(x.id)]||[],options_json:typeof x.options_json==='string'?(JSON.parse(x.options_json||'[]')):(x.options_json||[])}))});
 });
 
 app.patch('/api/admin/exams/:examId/submissions/:attemptId/questions/:questionId',requirePermission('MANAGE_EXAMS'),async(req,res)=>{const examId=Number(req.params.examId),attemptId=Number(req.params.attemptId),questionId=Number(req.params.questionId);if(![examId,attemptId,questionId].every(Number.isSafeInteger))return res.status(400).json({error:'Invalid grading request'});const [graderRows]=await q('SELECT role,is_super_admin FROM users WHERE id=? LIMIT 1',[req.session.userId]);if(graderRows[0]?.role!=='TEACHER'&&Number(graderRows[0]?.is_super_admin)!==1)return res.status(403).json({error:'Only Teachers can grade submissions'});try{await assertTeacherOwner(req,'exams',examId)}catch(e){return res.status(e.statusCode||403).json({error:e.message})}const correct=!!req.body?.correct,correctAnswer=String(req.body?.correctAnswer||'').trim();const [rows]=await q('SELECT q.id,q.question_type,q.points,ea.id answer_id FROM exam_questions q LEFT JOIN exam_answers ea ON ea.question_id=q.id AND ea.attempt_id=? WHERE q.id=? AND q.exam_id=? LIMIT 1',[attemptId,questionId,examId]);const qn=rows[0];if(!qn)return res.status(404).json({error:'Question answer not found'});if(!['SHORT','LONG'].includes(qn.question_type))return res.status(400).json({error:'Only Short and Long answers can be manually graded'});if(!qn.answer_id)return res.status(404).json({error:'Student did not submit an answer'});if(!correct&&!correctAnswer)return res.status(400).json({error:'Please enter the correct answer'});const savedTeacherAnswer=correct?(correctAnswer||String((await q('SELECT answer_text FROM exam_answers WHERE id=? LIMIT 1',[qn.answer_id]))[0][0]?.answer_text||'Correct')):correctAnswer;
@@ -2491,8 +2495,10 @@ async function sendExamStart(res,exam,attempt){
   const deadline=deadlines.length?new Date(Math.min(...deadlines)).toISOString():null;
   const [savedRows]=await q('SELECT question_id,answer_text,image_size_bytes FROM exam_answers WHERE attempt_id=?',[attempt.id]);
   const savedAnswers=Object.fromEntries(savedRows.map(x=>[String(x.question_id),String(x.answer_text??'')]));
-  const savedImageIds=savedRows.filter(x=>Number(x.image_size_bytes)>0).map(x=>String(x.question_id));
-  res.json({exam,attempt:{id:attempt.id,started_at:attempt.started_at,deadline},answers:savedAnswers,imageQuestionIds:savedImageIds,questions:questions.map(q=>({...q,options_json:typeof q.options_json==='string'?(JSON.parse(q.options_json||'[]')):(q.options_json||[])}))});
+  const [savedPhotoRows]=await q('SELECT ea.question_id,ai.id,ai.size_bytes FROM exam_answer_images ai JOIN exam_answers ea ON ea.id=ai.answer_id WHERE ea.attempt_id=? ORDER BY ai.id',[attempt.id]);
+  const savedImagesByQuestion={};for(const photo of savedPhotoRows)(savedImagesByQuestion[String(photo.question_id)]??=[]).push({id:Number(photo.id),sizeBytes:Number(photo.size_bytes)});
+  const savedImageIds=[...new Set([...savedRows.filter(x=>Number(x.image_size_bytes)>0).map(x=>String(x.question_id)),...Object.keys(savedImagesByQuestion)])];
+  res.json({exam,attempt:{id:attempt.id,started_at:attempt.started_at,deadline},answers:savedAnswers,imageQuestionIds:savedImageIds,imagesByQuestion:savedImagesByQuestion,questions:questions.map(q=>({...q,options_json:typeof q.options_json==='string'?(JSON.parse(q.options_json||'[]')):(q.options_json||[])}))});
 }
 
 app.post('/api/exams/:id/security-event',requireAuth,async(req,res)=>{
@@ -2576,13 +2582,36 @@ app.post('/api/exams/:id/questions/:questionId/image',requireAuth,examPhotoUploa
   if(!attempt||attempt.status!=='STARTED')return res.status(403).json({error:'Exam attempt is locked or no longer editable'});
   const [questionRows]=await q("SELECT id FROM exam_questions WHERE id=? AND exam_id=? AND question_type='LONG' LIMIT 1",[questionId,examId]);
   if(!questionRows[0])return res.status(404).json({error:'Long-answer question not found'});
-  await q("INSERT INTO exam_answers(attempt_id,question_id,answer_text,image_data,image_mime_type,image_size_bytes,is_correct,points_awarded) VALUES(?,?,NULL,?,?,?,NULL,0) ON DUPLICATE KEY UPDATE image_data=VALUES(image_data),image_mime_type=VALUES(image_mime_type),image_size_bytes=VALUES(image_size_bytes)",[attempt.id,questionId,req.file.buffer,req.file.mimetype,req.file.size]);
-  res.json({ok:true,sizeBytes:req.file.size});
+  await q("INSERT INTO exam_answers(attempt_id,question_id,answer_text,is_correct,points_awarded) VALUES(?,?, '',NULL,0) ON DUPLICATE KEY UPDATE question_id=VALUES(question_id)",[attempt.id,questionId]);
+  const [answerRows]=await q('SELECT id FROM exam_answers WHERE attempt_id=? AND question_id=? LIMIT 1',[attempt.id,questionId]);
+  const [photoInsert]=await q('INSERT INTO exam_answer_images(answer_id,image_data,mime_type,size_bytes) VALUES(?,?,?,?)',[answerRows[0].id,req.file.buffer,req.file.mimetype,req.file.size]);
+  await q('UPDATE exam_answers SET image_size_bytes=COALESCE((SELECT SUM(size_bytes) FROM exam_answer_images WHERE answer_id=?),0) WHERE id=?',[answerRows[0].id,answerRows[0].id]);
+  res.json({ok:true,imageId:Number(photoInsert.insertId),sizeBytes:req.file.size});
+});
+app.get('/api/exams/:id/questions/:questionId/images',requireAuth,async(req,res)=>{
+  const [rows]=await q('SELECT ai.id,ai.size_bytes,ai.mime_type FROM exam_answer_images ai JOIN exam_answers ea ON ea.id=ai.answer_id JOIN exam_attempts a ON a.id=ea.attempt_id WHERE a.exam_id=? AND a.user_id=? AND ea.question_id=? ORDER BY ai.id',[Number(req.params.id),req.session.userId,Number(req.params.questionId)]);
+  res.setHeader('Cache-Control','private,no-store');res.json({images:rows.map(x=>({id:Number(x.id),sizeBytes:Number(x.size_bytes),mimeType:x.mime_type}))});
+});
+app.get('/api/exams/:id/questions/:questionId/images/:imageId',requireAuth,async(req,res)=>{
+  const [rows]=await q('SELECT ai.image_data,ai.mime_type FROM exam_answer_images ai JOIN exam_answers ea ON ea.id=ai.answer_id JOIN exam_attempts a ON a.id=ea.attempt_id WHERE a.exam_id=? AND a.user_id=? AND ea.question_id=? AND ai.id=? LIMIT 1',[Number(req.params.id),req.session.userId,Number(req.params.questionId),Number(req.params.imageId)]);
+  if(!rows[0])return res.status(404).end();res.setHeader('Content-Type',rows[0].mime_type);res.setHeader('Cache-Control','private,no-store');res.send(rows[0].image_data);
 });
 app.get('/api/exams/:id/questions/:questionId/image',requireAuth,async(req,res)=>{
   const [rows]=await q("SELECT ea.image_data,ea.image_mime_type FROM exam_answers ea JOIN exam_attempts a ON a.id=ea.attempt_id JOIN exam_questions qn ON qn.id=ea.question_id WHERE a.exam_id=? AND a.user_id=? AND qn.id=? LIMIT 1",[Number(req.params.id),req.session.userId,Number(req.params.questionId)]);
   if(!rows[0]?.image_data)return res.status(404).end();
   res.setHeader('Content-Type',rows[0].image_mime_type||'image/jpeg');res.setHeader('Cache-Control','private,no-store');res.send(rows[0].image_data);
+});
+app.get('/api/admin/exams/:examId/submissions/:attemptId/questions/:questionId/images',requirePermission('MANAGE_EXAMS'),async(req,res)=>{
+  const examId=Number(req.params.examId),attemptId=Number(req.params.attemptId),questionId=Number(req.params.questionId);
+  try{await assertTeacherOwner(req,'exams',examId)}catch(e){return res.status(e.statusCode||403).json({error:e.message})}
+  const [rows]=await q('SELECT ai.id,ai.size_bytes,ai.mime_type FROM exam_answer_images ai JOIN exam_answers ea ON ea.id=ai.answer_id WHERE ea.attempt_id=? AND ea.question_id=? ORDER BY ai.id',[attemptId,questionId]);
+  res.setHeader('Cache-Control','private,no-store');res.json({images:rows.map(x=>({id:Number(x.id),sizeBytes:Number(x.size_bytes),mimeType:x.mime_type}))});
+});
+app.get('/api/admin/exams/:examId/submissions/:attemptId/questions/:questionId/images/:imageId',requirePermission('MANAGE_EXAMS'),async(req,res)=>{
+  const examId=Number(req.params.examId),attemptId=Number(req.params.attemptId),questionId=Number(req.params.questionId),imageId=Number(req.params.imageId);
+  try{await assertTeacherOwner(req,'exams',examId)}catch(e){return res.status(e.statusCode||403).json({error:e.message})}
+  const [rows]=await q('SELECT ai.image_data,ai.mime_type FROM exam_answer_images ai JOIN exam_answers ea ON ea.id=ai.answer_id JOIN exam_attempts a ON a.id=ea.attempt_id WHERE a.exam_id=? AND a.id=? AND ea.question_id=? AND ai.id=? LIMIT 1',[examId,attemptId,questionId,imageId]);
+  if(!rows[0])return res.status(404).end();res.setHeader('Content-Type',rows[0].mime_type);res.setHeader('Cache-Control','private,no-store');res.send(rows[0].image_data);
 });
 app.get('/api/admin/exams/:examId/submissions/:attemptId/questions/:questionId/image',requirePermission('MANAGE_EXAMS'),async(req,res)=>{
   const examId=Number(req.params.examId),attemptId=Number(req.params.attemptId),questionId=Number(req.params.questionId);
@@ -2696,9 +2725,11 @@ app.get('/api/exams/:id/answers',requireAuth,async(req,res)=>{
   const [questions]=await q(`SELECT q.id,q.question_text,q.question_type,q.options_json,q.correct_answer,q.correct_answer AS auto_correct_answer,q.points, ans.answer_text,ans.is_correct,ans.points_awarded,ans.teacher_correct_answer,ans.image_size_bytes, CASE WHEN ans.is_correct IS NULL THEN 0 ELSE 1 END AS graded
     FROM exam_questions q LEFT JOIN exam_answers ans ON ans.question_id=q.id AND ans.attempt_id=?
     WHERE q.exam_id=? ORDER BY q.sort_order`,[attemptRows[0].id,id]);
+  const [photoRows]=await q('SELECT ea.question_id,ai.id,ai.size_bytes FROM exam_answer_images ai JOIN exam_answers ea ON ea.id=ai.answer_id WHERE ea.attempt_id=? ORDER BY ai.id',[attemptRows[0].id]);
+  const photosByQuestion={};for(const photo of photoRows)(photosByQuestion[String(photo.question_id)]??=[]).push({id:Number(photo.id),sizeBytes:Number(photo.size_bytes)});
   const total=questions.reduce((n,x)=>n+Number(x.points||0),0);
   const score=questions.reduce((n,x)=>n+(x.is_correct===1||x.is_correct===true?Number(x.points||0):0),0);
-  res.json({attempt:attemptRows[0],score,total,percent:total?Math.round(score/total*100):0,questions:questions.map(x=>({...x,options_json:typeof x.options_json==='string'?(JSON.parse(x.options_json||'[]')):(x.options_json||[])}))});
+  res.json({attempt:attemptRows[0],score,total,percent:total?Math.round(score/total*100):0,questions:questions.map(x=>({...x,images:photosByQuestion[String(x.id)]||[],options_json:typeof x.options_json==='string'?(JSON.parse(x.options_json||'[]')):(x.options_json||[])}))});
 });
 
 
