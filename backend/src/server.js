@@ -1837,7 +1837,7 @@ app.get('/api/admin/ai-conversations',requireSuperAdmin,async(req,res)=>{
    LEFT JOIN b4_ai_messages m ON m.conversation_id=c.id
    WHERE u.status='ACTIVE'
    GROUP BY u.id,u.display_name,u.official_name,u.role,u.avatar_url
-   HAVING COUNT(DISTINCT c.id)>0 ORDER BY last_activity DESC,u.display_name ASC`);
+   ORDER BY last_activity DESC,u.display_name ASC`);
   res.set('Cache-Control','no-store');res.json({users});
  }catch(error){console.error('AI conversations list failed:',error);res.status(500).json({error:'Could not load AI conversations'});}
 });
