@@ -281,7 +281,7 @@ const nav=[['dashboard','⌂'],['students','♙'],['teachers','♟'],['subjects'
 const B4_ROUTE_PATHS={
   dashboard:'/',students:'/students',teachers:'/teachers',subjects:'/subjects',schedule:'/schedule',
   assignments:'/assignments',resources:'/resources',exams:'/exam',announcements:'/announcements',
-  chat:'/chat',teacherChat:'/teacher-chat',admin:'/admin',teacherCenter:'/teacher-center',
+  chat:'/chat',ai:'/ai',teacherChat:'/teacher-chat',admin:'/admin',teacherCenter:'/teacher-center',
   settings:'/settings',reportBug:'/report-bug',developers:'/developers',
   'admin:reports':'/admin/reports','admin:accounts':'/admin/accounts','admin:permissions':'/admin/permissions',
   'admin:roles':'/admin/roles','admin:students':'/admin/students','admin:teachers':'/admin/teachers',
@@ -1326,7 +1326,7 @@ function render(){
   if(window.b4TeacherExamLogsTimer){clearInterval(window.b4TeacherExamLogsTimer);window.b4TeacherExamLogsTimer=null}
   if(window.b4LogsLiveTimer){clearInterval(window.b4LogsLiveTimer);window.b4LogsLiveTimer=null}
   morphHtml($('#nav'),buildNav());
-  let html=v==='teacher:exam-logs'?title(S.lang==='ar'?'سجلات الامتحانات':'Exam Logs',S.lang==='ar'?'سجل أنشطة الامتحانات فقط.':'Exam-related activity only.')+'<div id="teacherExamLogsRoot"></div>':v==='dashboard'?dashboard():v==='students'?studentsV():v==='teachers'?teachersV():v==='subjects'?subjectsV():v==='subject'?subjectV():v==='schedule'?scheduleV():v==='assignments'?tasksV():v==='resources'?resourcesV():v==='exams'?examsV():v==='announcements'?announcementsV():v==='chat'?chatV():v==='teacherChat'?teacherChatV():v==='admin'?adminV():v==='teacherCenter'?teacherCenterV():v==='settings'?settingsV():v==='reportBug'?reportBugV():v==='developers'?devV():v==='exam-fullscreen'?examFullscreenV():v==='exam-run'?examRunV():v==='exam-locked'?examLockedV():v==='exam-unavailable'?examUnavailableV():v==='exam-result'?examResultV():v==='exam-answers'?examAnswersV():v==='exam-review'?examReviewV():v.startsWith('admin:')?adminPage(v.slice(6)):dashboard();
+  let html=v==='teacher:exam-logs'?title(S.lang==='ar'?'سجلات الامتحانات':'Exam Logs',S.lang==='ar'?'سجل أنشطة الامتحانات فقط.':'Exam-related activity only.')+'<div id="teacherExamLogsRoot"></div>':v==='dashboard'?dashboard():v==='students'?studentsV():v==='teachers'?teachersV():v==='subjects'?subjectsV():v==='subject'?subjectV():v==='schedule'?scheduleV():v==='assignments'?tasksV():v==='resources'?resourcesV():v==='exams'?examsV():v==='announcements'?announcementsV():v==='chat'?chatV():v==='ai'?aiChatV():v==='teacherChat'?teacherChatV():v==='admin'?adminV():v==='teacherCenter'?teacherCenterV():v==='settings'?settingsV():v==='reportBug'?reportBugV():v==='developers'?devV():v==='exam-fullscreen'?examFullscreenV():v==='exam-run'?examRunV():v==='exam-locked'?examLockedV():v==='exam-unavailable'?examUnavailableV():v==='exam-result'?examResultV():v==='exam-answers'?examAnswersV():v==='exam-review'?examReviewV():v.startsWith('admin:')?adminPage(v.slice(6)):dashboard();
   morphHtml($('#content'),html);
   if(pendingSearchPerson&&pendingSearchPerson.view===v){
     const target=document.getElementById('person-'+pendingSearchPerson.kind+'-'+pendingSearchPerson.id);
@@ -1343,7 +1343,7 @@ function render(){
   if(v==='dashboard')animateDashboardStats();
   applySuperAdminCrown();
   if(S.me?.avatar_url&&$('#topAvatar'))$('#topAvatar').src=S.me.avatar_url;
-  if(v==='chat'){chatLoop();setupChatPosition('messages');setupChatJumpButton('messages','chatJumpBottom')}
+  if(v==='chat'){chatLoop();setupChatPosition('messages');setupChatJumpButton('messages','chatJumpBottom')}if(v==='ai'){window.b4AiMessages=window.b4AiMessages||b4AiLoad();}
   if(v==='teacherChat'){teacherChatLoop();setupChatPosition('teacherMessages');setupChatJumpButton('teacherMessages','teacherChatJumpBottom')}
   if(v==='teacher:exam-logs')teacherExamLogsLoad();if(v.startsWith('admin:'))adminLoad(v.slice(6));
   if(v==='assignments')startAssignmentCountdown();
@@ -1745,20 +1745,45 @@ async function compressAvatarFile(file){
 async function saveProfile(e){e.preventDefault();try{await api('/api/auth/profile',{method:'PATCH',body:JSON.stringify({displayName:$('#displayName').value.trim()})});const f=$('#profileAvatar')?.files?.[0];if(f){const compressed=await compressAvatarFile(f);const fd=new FormData();fd.append('file',compressed);const r=await fetch(API+'/api/auth/avatar',{method:'POST',credentials:'include',body:fd});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Image upload failed')}await loadMe();toast('Saved ✓')}catch(x){toast(x.message)}}
 async function logout(){await api('/api/auth/logout',{method:'POST'}).catch(()=>{});if(window.realtimeStream){window.realtimeStream.close();window.realtimeStream=null}if(window.teacherRealtimeStream){window.teacherRealtimeStream.close();window.teacherRealtimeStream=null}if(window.globalRealtimeStream){window.globalRealtimeStream.close();window.globalRealtimeStream=null}clearInterval(window.liveFallbackTimer);S.me=null;S.offlineMode=false;try{localStorage.removeItem('b4OfflineUser')}catch{}clearInterval(window.profileSyncTimer);S.view='students';await loadData();render();toast('Logged out')}
 function googleLink(){location.href=API+'/api/auth/google/start'}async function unlinkGoogle(){try{await api('/api/auth/linked/GOOGLE',{method:'DELETE'});await loadMe()}catch(e){toast(e.message)}}
-function aiModal(){modal('<div class="modalhead"><h2>✦ '+t('ai')+'</h2><button class="close" onclick="b4Close()">×</button></div><div id="aiOut" class="card">Ask a study question.</div><form class="form" onsubmit="askAI(event)"><textarea id="aiInput" rows="4" placeholder="Ask about Telecommunication..."></textarea><button class="btn primary">Send</button></form>')}
-async function askAI(e){
+function aiModal(){go('ai')}
+function b4AiStoreKey(){return 'b4AiChat:'+String(S.me?.id||S.me?.user_id||S.me?.display_name||'student')}
+function b4AiLoad(){try{const x=JSON.parse(localStorage.getItem(b4AiStoreKey())||'[]');return Array.isArray(x)?x:[]}catch{return []}}
+function b4AiSave(){try{localStorage.setItem(b4AiStoreKey(),JSON.stringify((window.b4AiMessages||[]).slice(-80)))}catch{}}
+function b4AiMessageHTML(item){
+  const assistant=item.role==='assistant';
+  return '<article class="b4-ai-message '+(assistant?'assistant':'user')+'"><div class="b4-ai-avatar">'+(assistant?'✦':'♙')+'</div><div class="b4-ai-bubble"><div class="b4-ai-role">'+(assistant?'B4 AI':'You')+'</div><div class="b4-ai-text">'+esc(item.content||'').replace(/\n/g,'<br>')+'</div></div></article>';
+}
+function aiChatV(){
+  window.b4AiMessages=b4AiLoad();
+  const messages=window.b4AiMessages;
+  return '<section class="b4-ai-page"><header class="b4-ai-top"><button class="btn ghost" onclick="go(\'dashboard\')">← '+(S.lang==='ar'?'العودة إلى B4':'Back to B4')+'</button><div class="b4-ai-brand"><span class="b4-ai-mark">✦</span><div><b>B4 AI</b><small>'+(S.lang==='ar'?'مساعدك الدراسي الذكي':'Your AI study companion')+'</small></div></div><button class="btn ghost" onclick="b4AiNewChat()">＋ '+(S.lang==='ar'?'محادثة جديدة':'New chat')+'</button></header><div class="b4-ai-workspace"><div class="b4-ai-heading"><span class="b4-ai-eyebrow">B4 • TELECOMMUNICATION</span><h1>'+(messages.length?(S.lang==='ar'?'محادثتك مع B4 AI':'Your conversation with B4 AI'):(S.lang==='ar'?'أهلاً بيك، أقدر أساعدك في إيه؟':'What can I help you with today?'))+'</h1><p>'+(S.lang==='ar'?'اسأل عن دروس الاتصالات أو اطلب شرحًا وأمثلة خطوة بخطوة.':'Ask about Telecommunication lessons, explanations, examples, or step-by-step help.')+'</p></div><div id="b4AiMessages" class="b4-ai-messages">'+(messages.length?messages.map(b4AiMessageHTML).join(''):'<div class="b4-ai-empty"><div class="b4-ai-empty-icon">✦</div><h2>'+(S.lang==='ar'?'ابدأ سؤال جديد':'Start a new conversation')+'</h2><p>'+(S.lang==='ar'?'اكتب سؤالك تحت، وB4 AI هيساعدك تفهمه.':'Write your question below and B4 AI will help you understand it.')+'</p><div class="b4-ai-suggestions"><button onclick="b4AiPrompt(\'اشرح لي أساسيات الألياف الضوئية\')">شرح درس</button><button onclick="b4AiPrompt(\'اعمل لي ملخص لأهم النقاط\')">تلخيص</button><button onclick="b4AiPrompt(\'اختبرني في درس الاتصالات\')">اختبرني</button></div></div>')+'</div><form class="b4-ai-composer" onsubmit="b4AiSend(event)"><textarea id="b4AiInput" rows="1" maxlength="4000" dir="auto" placeholder="'+(S.lang==='ar'?'اكتب سؤالك هنا...':'Ask B4 AI anything...')+'" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button id="b4AiSend" class="btn primary" type="submit" aria-label="Send">➤</button></form><p class="b4-ai-disclaimer">'+(S.lang==='ar'?'قد يخطئ الذكاء الاصطناعي؛ راجع المعلومات المهمة من مصادرك الدراسية.':'AI can make mistakes. Verify important information with your study materials.')+'</p></div></section>';
+}
+function b4AiNewChat(){
+  if(!confirm(S.lang==='ar'?'تبدأ محادثة جديدة؟':'Start a new chat?'))return;
+  window.b4AiMessages=[];b4AiSave();render();
+}
+function b4AiPrompt(value){const input=$('#b4AiInput');if(input){input.value=value;input.focus()}}
+async function b4AiSend(e){
   e.preventDefault();
-  if(!S.me|| (S.me.role!=='STUDENT' && Number(S.me.is_super_admin)!==1)){toast('لازم تكون حساب B4 مفعل عشان تستخدم الـAI');return}
-  const input=$('#aiInput'),out=$('#aiOut'),message=input?.value.trim();
-  if(!message)return;
+  if(!S.me||(S.me.role!=='STUDENT'&&Number(S.me.is_super_admin)!==1)){toast('لازم تكون حساب B4 مفعل عشان تستخدم الـAI');return}
+  const input=$('#b4AiInput'),send=$('#b4AiSend'),message=input?.value.trim();
+  if(!message||window.b4AiLoading)return;
+  window.b4AiMessages=window.b4AiMessages||b4AiLoad();
+  window.b4AiMessages.push({role:'user',content:message});
+  b4AiSave();input.value='';window.b4AiLoading=true;
+  const box=$('#b4AiMessages');if(box)box.innerHTML=window.b4AiMessages.map(b4AiMessageHTML).join('')+'<div class="b4-ai-thinking"><span></span><span></span><span></span> '+(S.lang==='ar'?'B4 AI بيفكر...':'B4 AI is thinking...')+'</div>';
+  if(box)box.scrollTop=box.scrollHeight;if(send)send.disabled=true;
   try{
-    out.textContent='Thinking…';
-    const r=await fetch(API+'/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({message})});
+    const history=window.b4AiMessages.slice(-13,-1).map(x=>(x.role==='user'?'Student: ':'B4 AI: ')+x.content).join('\n');
+    const prompt=(history?'Previous conversation:\n'+history+'\n\n':'')+'Student: '+message+'\nB4 AI:';
+    const r=await fetch(API+'/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({message:prompt})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw Error(d.error||`AI request failed (${r.status})`);
-    out.textContent=d.answer||'No answer returned.';
-  }catch(x){out.textContent='';toast(x.message)}
- }
+    window.b4AiMessages.push({role:'assistant',content:d.answer||'No answer returned.'});
+    b4AiSave();
+  }catch(x){window.b4AiMessages.push({role:'assistant',content:(S.lang==='ar'?'حصلت مشكلة: ':'Something went wrong: ')+x.message});b4AiSave()}
+  finally{window.b4AiLoading=false;render();const next=$('#b4AiMessages');if(next)next.scrollTop=next.scrollHeight}
+}
 function patchLiveCards(selector,items,renderItem){
   const root=document.querySelector(selector);
   if(!root)return;
