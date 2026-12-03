@@ -521,6 +521,15 @@ async function getPermissionCodes(userId) {
 }
 
 const requireAuth = async (req,res,next) => { if(!req.session.userId) return res.status(401).json({error:'Login required'}); try { const [r]=await q('SELECT session_version,status FROM users WHERE id=? LIMIT 1',[req.session.userId]); if(!r[0]||r[0].status!=='ACTIVE'||Number(r[0].session_version)!==Number(req.session.sessionVersion||0)){req.session.destroy(()=>{});return res.status(401).json({error:'Session expired. Please log in again'});} next(); } catch(e){res.status(500).json({error:'Authentication check failed'});} };
+const requireSuperAdmin = async (req,res,next) => {
+  if(!req.session.userId)return res.status(401).json({error:'Login required'});
+  try{
+    const [rows]=await q("SELECT is_super_admin,status FROM users WHERE id=? LIMIT 1",[req.session.userId]);
+    if(!rows[0]||rows[0].status!=='ACTIVE')return res.status(401).json({error:'Account is not active'});
+    if(Number(rows[0].is_super_admin)!==1)return res.status(403).json({error:'Super Admin access required'});
+    next();
+  }catch(error){console.error('Super Admin authorization failed:',error.message);return res.status(500).json({error:'Authorization check failed'});}
+};
 const requirePermission = permission => async (req,res,next) => {
   if (!req.session.userId) return res.status(401).json({error:'Login required'});
   const [sv]=await q('SELECT session_version,status FROM users WHERE id=? LIMIT 1',[req.session.userId]); if(!sv[0]||sv[0].status!=='ACTIVE'||Number(sv[0].session_version)!==Number(req.session.sessionVersion||0)){req.session.destroy(()=>{});return res.status(401).json({error:'Session expired. Please log in again'});}
@@ -1793,6 +1802,72 @@ function nextCairoMidnightEpoch(){
   const representedUtc=Date.UTC(val('year'),val('month')-1,val('day'),val('hour'),val('minute'),val('second'));
   return nextDay.getTime()-(representedUtc-nextDay.getTime());
 }
+
+let aiConversationSchemaReady=null;
+async function ensureAiConversationSchema(){
+ if(!aiConversationSchemaReady){
+  aiConversationSchemaReady=(async()=>{
+   await q(`CREATE TABLE IF NOT EXISTS b4_ai_conversations(
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,user_id BIGINT UNSIGNED NOT NULL,
+    conversation_key VARCHAR(80) NOT NULL,title VARCHAR(220) NOT NULL DEFAULT 'AI conversation',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_b4_ai_conversation_user_key(user_id,conversation_key),
+    INDEX idx_b4_ai_conversations_user_updated(user_id,updated_at),
+    CONSTRAINT fk_b4_ai_conversation_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+   await q(`CREATE TABLE IF NOT EXISTS b4_ai_messages(
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,conversation_id BIGINT UNSIGNED NOT NULL,
+    role ENUM('user','assistant') NOT NULL,content MEDIUMTEXT NOT NULL,
+    provider VARCHAR(30) NULL,model VARCHAR(160) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_b4_ai_messages_conversation(conversation_id,created_at,id),
+    CONSTRAINT fk_b4_ai_message_conversation FOREIGN KEY(conversation_id) REFERENCES b4_ai_conversations(id) ON DELETE CASCADE
+   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  })().catch(error=>{aiConversationSchemaReady=null;throw error;});
+ }
+ return aiConversationSchemaReady;
+}
+app.get('/api/admin/ai-conversations',requireSuperAdmin,async(req,res)=>{
+ try{
+  await ensureAiConversationSchema();
+  const [users]=await q(`SELECT u.id,u.display_name,u.official_name,u.role,u.avatar_url,
+   COUNT(DISTINCT c.id) conversation_count,COUNT(m.id) message_count,MAX(c.updated_at) last_activity
+   FROM users u LEFT JOIN b4_ai_conversations c ON c.user_id=u.id
+   LEFT JOIN b4_ai_messages m ON m.conversation_id=c.id
+   WHERE u.status='ACTIVE'
+   GROUP BY u.id,u.display_name,u.official_name,u.role,u.avatar_url
+   HAVING COUNT(DISTINCT c.id)>0 ORDER BY last_activity DESC,u.display_name ASC`);
+  res.set('Cache-Control','no-store');res.json({users});
+ }catch(error){console.error('AI conversations list failed:',error);res.status(500).json({error:'Could not load AI conversations'});}
+});
+app.get('/api/admin/ai-conversations/:userId',requireSuperAdmin,async(req,res)=>{
+ try{
+  await ensureAiConversationSchema();
+  const userId=Number(req.params.userId);if(!Number.isSafeInteger(userId)||userId<=0)return res.status(400).json({error:'Invalid user'});
+  const [users]=await q("SELECT id,display_name,official_name,role,avatar_url FROM users WHERE id=? LIMIT 1",[userId]);
+  if(!users[0])return res.status(404).json({error:'User not found'});
+  const [conversations]=await q(`SELECT c.id,c.conversation_key,c.title,c.created_at,c.updated_at,COUNT(m.id) message_count
+   FROM b4_ai_conversations c LEFT JOIN b4_ai_messages m ON m.conversation_id=c.id
+   WHERE c.user_id=? GROUP BY c.id,c.conversation_key,c.title,c.created_at,c.updated_at
+   ORDER BY c.updated_at DESC,c.id DESC`,[userId]);
+  res.set('Cache-Control','no-store');res.json({user:users[0],conversations});
+ }catch(error){console.error('AI user conversations failed:',error);res.status(500).json({error:'Could not load user conversations'});}
+});
+app.get('/api/admin/ai-conversations/:userId/:conversationId',requireSuperAdmin,async(req,res)=>{
+ try{
+  await ensureAiConversationSchema();
+  const userId=Number(req.params.userId),conversationId=Number(req.params.conversationId);
+  if(!Number.isSafeInteger(userId)||userId<=0||!Number.isSafeInteger(conversationId)||conversationId<=0)return res.status(400).json({error:'Invalid conversation'});
+  const [rows]=await q(`SELECT c.id,c.title,c.created_at,c.updated_at,u.id user_id,u.display_name,u.official_name,u.role,u.avatar_url
+   FROM b4_ai_conversations c JOIN users u ON u.id=c.user_id WHERE c.id=? AND c.user_id=? LIMIT 1`,[conversationId,userId]);
+  if(!rows[0])return res.status(404).json({error:'Conversation not found'});
+  const [messages]=await q("SELECT id,role,content,provider,model,created_at FROM b4_ai_messages WHERE conversation_id=? ORDER BY created_at ASC,id ASC",[conversationId]);
+  await audit(req,'AI_CONVERSATION_VIEWED','ai_conversation',conversationId,{userId});
+  res.set('Cache-Control','no-store');res.json({user:rows[0],conversation:rows[0],messages});
+ }catch(error){console.error('AI conversation detail failed:',error);res.status(500).json({error:'Could not load conversation'});}
+});
+
 app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
   const user=await userById(req.session.userId);
   if(!user||user.status!=='ACTIVE') return res.status(401).json({error:'Account is not active'});
@@ -1800,6 +1875,22 @@ app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
   const message=String(req.body?.message||'').trim();
   if(!message) return res.status(400).json({error:'Message required'});
   if(message.length>30000)return res.status(400).json({error:'Conversation is too long. Start a new chat or shorten the history.'});
+  const rawUserMessage=String(req.body?.userMessage||message).trim().slice(0,4000);
+  const conversationKey=String(req.body?.conversationId||'').trim();
+  if(!/^[A-Za-z0-9_-]{12,80}$/.test(conversationKey))return res.status(400).json({error:'Invalid conversation ID'});
+  let aiConversationId=null;
+  try{
+   await ensureAiConversationSchema();
+   await q("INSERT INTO b4_ai_conversations(user_id,conversation_key,title) VALUES(?,?,?) ON DUPLICATE KEY UPDATE updated_at=CURRENT_TIMESTAMP",[req.session.userId,conversationKey,rawUserMessage.slice(0,180)||'AI conversation']);
+   const [rows]=await q("SELECT id FROM b4_ai_conversations WHERE user_id=? AND conversation_key=? LIMIT 1",[req.session.userId,conversationKey]);
+   aiConversationId=Number(rows[0]?.id||0)||null;
+   if(aiConversationId)await q("INSERT INTO b4_ai_messages(conversation_id,role,content) VALUES(?,'user',?)",[aiConversationId,rawUserMessage]);
+  }catch(error){console.error('AI conversation persistence failed:',error);return res.status(503).json({error:'AI conversation storage is temporarily unavailable. Please try again.'});}
+  const saveAiAnswer=async(answer,provider,model)=>{
+   if(!aiConversationId)return;
+   await q("INSERT INTO b4_ai_messages(conversation_id,role,content,provider,model) VALUES(?,'assistant',?,?,?)",[aiConversationId,String(answer||''),String(provider||''),String(model||'')]);
+   await q("UPDATE b4_ai_conversations SET updated_at=CURRENT_TIMESTAMP WHERE id=?",[aiConversationId]);
+  };
 
   const displayName=String(user.display_name||user.official_name||'B4 student').trim();
   const instruction='You are B4 AI Assistant for a secondary-school Telecommunication class. You are currently speaking with '+displayName+'. Address the student naturally by this name when appropriate, but do not overuse it. If asked who you are speaking with, use this account name. Do not claim to know personal details beyond the account name and the conversation. Explain academic topics clearly and safely. Do not invent private class data. Prefer Egyptian Arabic for Arabic questions and English for English questions.';
@@ -1840,7 +1931,7 @@ app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
         console.error('Groq AI error',{status:response.status,code:data?.error?.code||data?.error?.type||null,message:errorMessage.slice(0,500),model:groqModel});
       }else{
         const answer=String(data?.choices?.[0]?.message?.content||'').trim();
-        if(answer)return res.json({answer,provider:'groq',model:data?.model||groqModel});
+        if(answer){await saveAiAnswer(answer,'groq',data?.model||groqModel);return res.json({answer,provider:'groq',model:data?.model||groqModel});}
         providerErrors.push({provider:'groq',status:502,message:'Empty Groq response'});
         console.warn('Groq AI returned an empty response',{model:groqModel});
       }
@@ -1868,7 +1959,7 @@ app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
       const ai=new GoogleGenAI({apiKey:geminiKey});
       const out=await ai.models.generateContent({model,contents:message,config:{systemInstruction:instruction,maxOutputTokens:900}});
       const answer=String(out?.text||'').trim();
-      if(answer)return res.json({answer,provider:'gemini',model,fallback:true});
+      if(answer){await saveAiAnswer(answer,'gemini',model);return res.json({answer,provider:'gemini',model,fallback:true});}
       lastGeminiError=new Error('Empty Gemini response');
     }catch(err){
       lastGeminiError=err;
