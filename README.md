@@ -26,8 +26,13 @@ SESSION_SECRET=...
 ```
 AI:
 ```
+GROQ_API_KEY=...
+GROQ_MODEL=openai/gpt-oss-20b
 GEMINI_API_KEY=...
+GEMINI_MODEL=gemini-3.8-flash
 ```
+
+Groq is the primary chat provider. If Groq is unavailable or reaches a rate limit, B4 AI automatically falls back to Gemini.
 
 Google account linking/login:
 ```
