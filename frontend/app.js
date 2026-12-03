@@ -1749,6 +1749,40 @@ function aiModal(){go('ai')}
 function b4AiStoreKey(){return 'b4AiChat:'+String(S.me?.id||S.me?.user_id||S.me?.display_name||'student')}
 function b4AiLoad(){try{const x=JSON.parse(localStorage.getItem(b4AiStoreKey())||'[]');return Array.isArray(x)?x:[]}catch{return []}}
 function b4AiSave(){try{localStorage.setItem(b4AiStoreKey(),JSON.stringify((window.b4AiMessages||[]).slice(-80)))}catch{}}
+function b4AiInlineMarkdown(value){
+  let s=esc(value);
+  s=s.replace(/`([^`]+)`/g,'<code>$1</code>');
+  s=s.replace(/\*\*(.+?)\*\*/gs,'<strong>$1</strong>').replace(/__(.+?)__/gs,'<strong>$1</strong>');
+  s=s.replace(/~~(.+?)~~/gs,'<del>$1</del>');
+  s=s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g,'$1<em>$2</em>');
+  s=s.replace(/(^|[^_])_([^_\n]+)_(?!_)/g,'$1<em>$2</em>');
+  return s;
+}
+function b4AiMarkdown(value){
+  const lines=String(value??'').replace(/\r\n?/g,'\n').split('\n');
+  const out=[];let paragraph=[],listType='',listItems=[],codeLines=null;
+  const flushParagraph=()=>{if(paragraph.length){out.push('<p>'+paragraph.map(b4AiInlineMarkdown).join('<br>')+'</p>');paragraph=[]}};
+  const flushList=()=>{if(listItems.length){const tag=listType==='ol'?'ol':'ul';out.push('<'+tag+'>'+listItems.map(x=>'<li>'+b4AiInlineMarkdown(x)+'</li>').join('')+'</'+tag+'>');listItems=[];listType=''}};
+  for(const line of lines){
+    if(codeLines){
+      if(/^\s*```/.test(line)){out.push('<pre><code>'+esc(codeLines.join('\n'))+'</code></pre>');codeLines=null}
+      else codeLines.push(line);
+      continue;
+    }
+    if(/^\s*```/.test(line)){flushParagraph();flushList();codeLines=[];continue}
+    const heading=line.match(/^\s*(#{1,3})\s+(.+?)\s*#*\s*$/);
+    const bullet=line.match(/^\s*[-*+]\s+(.+)$/);
+    const numbered=line.match(/^\s*\d+[.)]\s+(.+)$/);
+    if(heading){flushParagraph();flushList();const level=heading[1].length;out.push('<h'+level+'>'+b4AiInlineMarkdown(heading[2])+'</h'+level+'>');continue}
+    if(bullet||numbered){flushParagraph();const type=numbered?'ol':'ul';if(listType&&listType!==type)flushList();listType=type;listItems.push((bullet||numbered)[1]);continue}
+    if(/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)){flushParagraph();flushList();out.push('<hr>');continue}
+    if(/^\s*>\s?/.test(line)){flushParagraph();flushList();out.push('<blockquote>'+b4AiInlineMarkdown(line.replace(/^\s*>\s?/,''))+'</blockquote>');continue}
+    if(!line.trim()){flushParagraph();flushList();continue}
+    flushList();paragraph.push(line);
+  }
+  if(codeLines)out.push('<pre><code>'+esc(codeLines.join('\n'))+'</code></pre>');
+  flushParagraph();flushList();return out.join('');
+}
 function b4AiMessageHTML(item){
   const assistant=item.role==='assistant';
   const avatar=assistant?BROKEN_IMAGE_FALLBACK:(S.me?.avatar_url||BROKEN_IMAGE_FALLBACK);
