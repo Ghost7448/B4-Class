@@ -3120,7 +3120,10 @@ const params=new URLSearchParams(location.search);const accountLinkToken=params.
 history.replaceState({...(history.state||{}),b4View:S.view},'',location.href);
 window.addEventListener('popstate',event=>{
   if($('#back')?.classList.contains('show')){close(true);return}
-  const route=b4ReadRoute(location.pathname);\n  const target=typeof event.state?.b4View==='string'?event.state.b4View:route.view;\n  if(typeof target!=='string')return;\n  if(target==='subject'&&route.id)S.subjectId=route.id;
+  const route=b4ReadRoute(location.pathname);
+  const target=typeof event.state?.b4View==='string'?event.state.b4View:route.view;
+  if(typeof target!=='string')return;
+  if(target==='subject'&&route.id)S.subjectId=route.id;
   if(S.view==='exam-run'&&target!=='exam-run'&&isExamCameraCaptureActive()){
     history.pushState({...(history.state||{}),b4View:'exam-run'},'',location.href);
     return;
