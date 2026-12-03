@@ -4428,7 +4428,3 @@ header>.search{display:flex;align-items:center;min-height:44px;overflow:visible}
 .ai-admin-message-meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:9px;font-size:12px}.ai-admin-message-meta span,.ai-admin-message-meta time{color:var(--m);font-size:10px}.ai-admin-message-meta time{margin-inline-start:auto}
 .ai-admin-message-body{line-height:1.75;overflow-wrap:anywhere;word-break:break-word}.ai-admin-message-body p{margin:0 0 9px}.ai-admin-message-body p:last-child{margin-bottom:0}.ai-admin-message-body pre{max-width:100%;overflow:auto;padding:12px;border-radius:12px;background:var(--s2)}
 @media(max-width:800px){.ai-admin-toolbar{align-items:flex-start}.ai-admin-user-head{align-items:flex-start}.ai-admin-message{padding:12px}}
-
-/* Exam long-answer written response + multiple photo attachments */
-.exam-photo-previews{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:12px}.exam-photo-previews .exam-photo-preview{display:block;width:100%;height:180px;object-fit:contain;border:1px solid var(--line);border-radius:13px;background:var(--s2)}.exam-photo-answer .exam-answer-box{display:grid;gap:8px;margin:12px 0}.exam-photo-answer .exam-answer-box textarea{width:100%;min-height:150px;resize:vertical}
-.exam-review-photo-wrap{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}.exam-review-photo-wrap .exam-review-photo{width:100%;height:190px;object-fit:contain;border:1px solid var(--line);border-radius:12px;background:var(--s2)}
