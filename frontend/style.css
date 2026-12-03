@@ -4161,3 +4161,6 @@ header>.search{display:flex;align-items:center;min-height:44px;overflow:visible}
 }
 .b4-ai-thinking span{background:#a855f7!important}
 .b4-ai-eyebrow{color:#a78bfa!important}
+
+/* B4 AI profile avatars */
+.b4-ai-avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}.b4-ai-message.user .b4-ai-avatar{overflow:hidden;padding:0;background:var(--s);border:1px solid var(--line)}.b4-ai-message.assistant .b4-ai-avatar{background:linear-gradient(145deg,#8b5cf6,#4c1d95);color:#fff}
