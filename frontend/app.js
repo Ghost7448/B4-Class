@@ -1751,7 +1751,8 @@ function b4AiLoad(){try{const x=JSON.parse(localStorage.getItem(b4AiStoreKey())|
 function b4AiSave(){try{localStorage.setItem(b4AiStoreKey(),JSON.stringify((window.b4AiMessages||[]).slice(-80)))}catch{}}
 function b4AiMessageHTML(item){
   const assistant=item.role==='assistant';
-  return '<article class="b4-ai-message '+(assistant?'assistant':'user')+'"><div class="b4-ai-avatar">'+(assistant?'✦':'♙')+'</div><div class="b4-ai-bubble"><div class="b4-ai-role">'+(assistant?'B4 AI':'You')+'</div><div class="b4-ai-text">'+esc(item.content||'').replace(/\n/g,'<br>')+'</div></div></article>';
+  const avatar=assistant?BROKEN_IMAGE_FALLBACK:(S.me?.avatar_url||BROKEN_IMAGE_FALLBACK);
+  return '<article class="b4-ai-message '+(assistant?'assistant':'user')+'"><div class="b4-ai-avatar '+(assistant?'assistant-avatar':'user-avatar')+'">'+(assistant?'✦':'<img src="'+esc(avatar)+'" alt="'+esc(S.me?.display_name||'Profile')+'">')+'</div><div class="b4-ai-bubble"><div class="b4-ai-role">'+(assistant?'B4 AI':esc(S.me?.display_name||'You'))+'</div><div class="b4-ai-text">'+esc(item.content||'').replace(/\n/g,'<br>')+'</div></div></article>';
 }
 function aiChatV(){
   window.b4AiMessages=b4AiLoad();
