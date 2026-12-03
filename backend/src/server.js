@@ -1787,7 +1787,8 @@ app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
   if(!message) return res.status(400).json({error:'Message required'});
   const key=process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY;
   if(!key) return res.status(503).json({error:'Gemini is not configured on the backend'});
-  const models=[...new Set([process.env.GEMINI_MODEL||'gemini-3.8-flash','gemini-3.8-flash','gemini-3.6-flash'])];
+  const configuredModel=String(process.env.GEMINI_MODEL||'').trim();
+  const models=[...new Set([configuredModel,'gemini-3.8-flash','gemini-3.5-flash-lite'].filter(Boolean))];
   const instruction='You are B4 AI Assistant for a secondary-school Telecommunication class. Explain academic topics clearly and safely. Do not invent private class data. Prefer Egyptian Arabic for Arabic questions and English for English questions.';
   let last=null;
   for(const model of models){
@@ -1801,13 +1802,14 @@ app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
       last=err;
       const status=Number(err?.status||err?.statusCode||0);
       const msg=String(err?.message||'');
-      console.error('Gemini error',{model,status,message:msg});
-      if(status===400||status===401||status===403) return res.status(502).json({error:'Gemini rejected the request. Check the backend Gemini configuration.'});
+      console.error('Gemini error',{model,status,code:err?.code||err?.error?.status||null,message:msg.slice(0,700)});
+      if(status===401||status===403) return res.status(502).json({error:'Gemini API key was rejected or does not have Gemini API access. Check GEMINI_API_KEY and the Google AI project.'});
     }
   }
   const msg=String(last?.message||'');
-  if(/quota|resource.?exhausted|rate.?limit|429/i.test(msg)) return res.status(503).json({error:'Gemini quota/rate limit reached.'});
-  return res.status(502).json({error:'Gemini request failed. Check the backend Gemini configuration.'});
+  if(/quota|resource.?exhausted|rate.?limit|429/i.test(msg)) return res.status(503).json({error:'Gemini quota/rate limit reached. Check the API quota for this Google project.'});
+  if(/not found|unsupported model|model.*not available|404/i.test(msg)) return res.status(502).json({error:'The configured Gemini model is unavailable for this API key. Set GEMINI_MODEL to gemini-3.8-flash in Railway Variables.'});
+  return res.status(502).json({error:'Gemini request failed. Check the Gemini API key, enabled API, project access, and Railway logs for the Gemini error.'});
 });
 
 
