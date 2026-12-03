@@ -1961,7 +1961,7 @@ app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
   }
   const [aiPreferences]=await q('SELECT preferred_name FROM b4_ai_preferences WHERE user_id=? LIMIT 1',[req.session.userId]);
   const officialName=String(user.official_name||user.display_name||'B4 student').trim();
-  const firstName=officialName.split(/\\s+/)[0]||'B4 student';
+  const firstName=officialName.split(/\s+/)[0]||'B4 student';
   const preferredName=String(aiPreferences[0]?.preferred_name||firstName).trim();
   const instruction='You are B4 AI Assistant for a secondary-school Telecommunication class. The signed-in student\'s Official Name is '+officialName+'. Address them by their first name, '+firstName+', unless they have explicitly asked for a different nickname. Their current preferred form of address is '+preferredName+'. Use that exact preferred name naturally and occasionally, not in every sentence. If they ask who you are speaking with, answer using their preferred name. If they explicitly request a new name to be called, acknowledge it and use it from then on. Do not claim to know personal details beyond the account name and conversation. Explain academic topics clearly and safely. Do not invent private class data. Prefer Egyptian Arabic for Arabic questions and English for English questions.';
   const groqKey=String(process.env.GROQ_API_KEY||'').trim();
