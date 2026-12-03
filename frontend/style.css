@@ -4145,3 +4145,19 @@ header>.search{display:flex;align-items:center;min-height:44px;overflow:visible}
 .b4-ai-mark,.b4-ai-empty-icon,.b4-ai-avatar{background:linear-gradient(145deg,#8b0000,#3a0808)}
 .b4-ai-composer button{background:linear-gradient(120deg,#8b0000,#3a0808);color:#fff}
 @media(max-width:600px){.b4-ai-page{min-height:calc(100dvh - 16px)}}
+
+
+/* B4 AI uses the purple Focus-style identity, not the site's red accent. */
+.b4-ai-mark,.b4-ai-empty-icon,.b4-ai-avatar,
+.b4-ai-message.assistant .b4-ai-avatar{
+  background:linear-gradient(145deg,#c084fc,#7c3aed 58%,#4c1d95)!important;
+  color:#fff!important;
+  box-shadow:0 7px 22px rgba(124,58,237,.24);
+}
+.b4-ai-composer button{
+  background:linear-gradient(120deg,#9333ea,#6d28d9)!important;
+  color:#fff!important;
+  box-shadow:0 7px 20px rgba(124,58,237,.25);
+}
+.b4-ai-thinking span{background:#a855f7!important}
+.b4-ai-eyebrow{color:#a78bfa!important}
