@@ -298,7 +298,8 @@ function b4PathForView(view){
   return B4_ROUTE_PATHS[view]||B4_ROUTE_PATHS.dashboard;
 }
 function b4ReadRoute(pathname){
-  const path=String(pathname||'/').split('?')[0].split('#')[0].replace(/\\/+$/,'')||'/';
+  let path=String(pathname||'/').split('?')[0].split('#')[0]||'/';
+  while(path.length>1&&path.endsWith('/'))path=path.slice(0,-1);
   if(path==='/')return {view:null,id:0};
   const direct=Object.entries(B4_ROUTE_PATHS).find(([,url])=>url===path);
   if(direct)return {view:direct[0],id:0};
