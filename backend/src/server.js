@@ -1785,33 +1785,88 @@ app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
   if(u[0].role!=='STUDENT' && !Number(u[0].is_super_admin)) return res.status(403).json({error:'AI is available to B4 students'});
   const message=String(req.body?.message||'').trim();
   if(!message) return res.status(400).json({error:'Message required'});
-  const key=process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY;
-  if(!key) return res.status(503).json({error:'Gemini is not configured on the backend'});
-  const configuredModel=String(process.env.GEMINI_MODEL||'').trim();
-  const models=[...new Set([configuredModel,'gemini-3.8-flash','gemini-3.5-flash-lite'].filter(Boolean))];
+  if(message.length>30000)return res.status(400).json({error:'Conversation is too long. Start a new chat or shorten the history.'});
+
   const instruction='You are B4 AI Assistant for a secondary-school Telecommunication class. Explain academic topics clearly and safely. Do not invent private class data. Prefer Egyptian Arabic for Arabic questions and English for English questions.';
-  let last=null;
-  for(const model of models){
+  const groqKey=String(process.env.GROQ_API_KEY||'').trim();
+  const groqModel=String(process.env.GROQ_MODEL||'openai/gpt-oss-20b').trim();
+  const geminiKey=String(process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'').trim();
+  const configuredGeminiModel=String(process.env.GEMINI_MODEL||'').trim();
+  const geminiModels=[...new Set([configuredGeminiModel,'gemini-3.8-flash','gemini-3.5-flash-lite'].filter(Boolean))];
+  const providerErrors=[];
+
+  // Groq is the primary provider. A missing key or any provider failure
+  // falls through to Gemini so the student can keep the same conversation.
+  if(groqKey){
     try{
-      const ai=new GoogleGenAI({apiKey:key});
-      const out=await ai.models.generateContent({model,contents:message,config:{systemInstruction:instruction,maxOutputTokens:700}});
-      const answer=String(out?.text||'').trim();
-      if(answer)return res.json({answer,model});
-      last=new Error('Empty Gemini response');
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),25000);
+      let response;
+      try{
+        response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+          method:'POST',
+          headers:{'Authorization':'Bearer '+groqKey,'Content-Type':'application/json'},
+          body:JSON.stringify({
+            model:groqModel,
+            messages:[{role:'system',content:instruction},{role:'user',content:message}],
+            temperature:0.7,
+            max_completion_tokens:900
+          }),
+          signal:controller.signal
+        });
+      }finally{clearTimeout(timeout);}
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok){
+        const errorMessage=String(data?.error?.message||data?.message||'Groq request failed');
+        providerErrors.push({provider:'groq',status:response.status,message:errorMessage.slice(0,500)});
+        console.error('Groq AI error',{status:response.status,code:data?.error?.code||data?.error?.type||null,message:errorMessage.slice(0,500),model:groqModel});
+      }else{
+        const answer=String(data?.choices?.[0]?.message?.content||'').trim();
+        if(answer)return res.json({answer,provider:'groq',model:data?.model||groqModel});
+        providerErrors.push({provider:'groq',status:502,message:'Empty Groq response'});
+        console.warn('Groq AI returned an empty response',{model:groqModel});
+      }
     }catch(err){
-      last=err;
+      const messageText=String(err?.name==='AbortError'?'Groq request timed out':err?.message||'Groq network error');
+      providerErrors.push({provider:'groq',status:0,message:messageText.slice(0,500)});
+      console.error('Groq AI connection error',{model:groqModel,message:messageText.slice(0,500)});
+    }
+  }else{
+    providerErrors.push({provider:'groq',status:0,message:'GROQ_API_KEY is not configured'});
+    console.warn('Groq AI skipped: GROQ_API_KEY is not configured');
+  }
+
+  // Automatic Gemini fallback for Groq quota/rate limits, overloads,
+  // unavailable models, network errors, and missing/invalid Groq setup.
+  if(!geminiKey){
+    console.error('AI fallback unavailable: GEMINI_API_KEY is not configured');
+    return res.status(503).json({error:'Groq is unavailable and Gemini fallback is not configured. Add GROQ_API_KEY and GEMINI_API_KEY in Railway Variables.'});
+  }
+  let lastGeminiError=null;
+  for(const model of geminiModels){
+    try{
+      const ai=new GoogleGenAI({apiKey:geminiKey});
+      const out=await ai.models.generateContent({model,contents:message,config:{systemInstruction:instruction,maxOutputTokens:900}});
+      const answer=String(out?.text||'').trim();
+      if(answer)return res.json({answer,provider:'gemini',model,fallback:true});
+      lastGeminiError=new Error('Empty Gemini response');
+    }catch(err){
+      lastGeminiError=err;
       const status=Number(err?.status||err?.statusCode||0);
       const msg=String(err?.message||'');
-      console.error('Gemini error',{model,status,code:err?.code||err?.error?.status||null,message:msg.slice(0,700)});
-      if(status===401||status===403) return res.status(502).json({error:'Gemini API key was rejected or does not have Gemini API access. Check GEMINI_API_KEY and the Google AI project.'});
+      console.error('Gemini fallback error',{model,status,code:err?.code||err?.error?.status||null,message:msg.slice(0,700)});
+      if(status===401||status===403)break;
     }
   }
-  const msg=String(last?.message||'');
-  if(/quota|resource.?exhausted|rate.?limit|429/i.test(msg)) return res.status(503).json({error:'Gemini quota/rate limit reached. Check the API quota for this Google project.'});
-  if(/not found|unsupported model|model.*not available|404/i.test(msg)) return res.status(502).json({error:'The configured Gemini model is unavailable for this API key. Set GEMINI_MODEL to gemini-3.8-flash in Railway Variables.'});
-  return res.status(502).json({error:'Gemini request failed. Check the Gemini API key, enabled API, project access, and Railway logs for the Gemini error.'});
+  const geminiMessage=String(lastGeminiError?.message||'Gemini fallback failed');
+  if(/quota|resource.?exhausted|rate.?limit|429/i.test(geminiMessage)){
+    return res.status(503).json({error:'Groq is unavailable and Gemini quota/rate limit was also reached. Check both providers usage limits.'});
+  }
+  if(/not found|unsupported model|model.*not available|404/i.test(geminiMessage)){
+    return res.status(502).json({error:'Groq is unavailable and the configured Gemini fallback model is unavailable. Check GEMINI_MODEL in Railway Variables.'});
+  }
+  return res.status(502).json({error:'Both AI providers failed. Check Groq and Gemini keys, model settings, and Railway logs.'});
 });
-
 
 app.get('/api/auth/linked', requireAuth, async (req,res)=>{
   const [rows]=await q('SELECT provider,provider_email,created_at FROM linked_accounts WHERE user_id=? ORDER BY provider',[req.session.userId]);
