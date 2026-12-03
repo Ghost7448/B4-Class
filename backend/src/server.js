@@ -1841,20 +1841,40 @@ app.post('/api/ai/import-legacy',requirePermission('USE_AI'),async(req,res)=>{
   await ensureAiConversationSchema();
   const [existing]=await q('SELECT id FROM b4_ai_conversations WHERE user_id=? AND conversation_key=? LIMIT 1',[req.session.userId,conversationKey]);
   let conversationId=Number(existing[0]?.id||0)||null;
-  if(conversationId){
-   const [stored]=await q('SELECT COUNT(*) total FROM b4_ai_messages WHERE conversation_id=?',[conversationId]);
-   if(Number(stored[0]?.total||0)>0)return res.json({ok:true,imported:0,skipped:true,reason:'Conversation already contains server history'});
-  }else{
+  if(!conversationId){
    const firstUser=messages.find(item=>item.role==='user');
    const [created]=await q('INSERT INTO b4_ai_conversations(user_id,conversation_key,title) VALUES(?,?,?)',[req.session.userId,conversationKey,(firstUser?.content||'AI conversation').slice(0,180)]);
    conversationId=Number(created.insertId);
   }
   if(!conversationId)return res.status(500).json({error:'Could not create legacy conversation'});
-  for(const item of messages){
-   await q('INSERT INTO b4_ai_messages(conversation_id,role,content,provider,model) VALUES(?,?,?,NULL,NULL)',[conversationId,item.role,item.content]);
+  const [stored]=await q('SELECT id,role,content,created_at FROM b4_ai_messages WHERE conversation_id=? ORDER BY created_at ASC,id ASC',[conversationId]);
+  let missing=messages;
+  let firstStoredAt=null;
+  if(stored.length){
+   // The old browser history contains the full conversation; server-side rows
+   // are normally its newest suffix. Find that suffix and import only its prefix.
+   const first=stored[0];
+   const matchIndex=messages.findIndex(item=>item.role===first.role&&item.content===String(first.content||''));
+   if(matchIndex<0)return res.json({ok:true,imported:0,skipped:true,reason:'Could not safely match existing server history'});
+   missing=messages.slice(0,matchIndex);
+   firstStoredAt=first.created_at;
   }
-  await q('UPDATE b4_ai_conversations SET updated_at=CURRENT_TIMESTAMP WHERE id=?',[conversationId]);
-  res.set('Cache-Control','no-store');res.json({ok:true,imported:messages.length});
+  if(missing.length){
+   for(let i=0;i<missing.length;i++){
+    let createdAt=null;
+    if(firstStoredAt){
+     const base=new Date(firstStoredAt);
+     if(Number.isFinite(base.getTime())){
+      const earlier=new Date(base.getTime()-(missing.length-i)*1000);
+      createdAt=earlier.toISOString().slice(0,19).replace('T',' ');
+     }
+    }
+    if(createdAt)await q('INSERT INTO b4_ai_messages(conversation_id,role,content,provider,model,created_at) VALUES(?,?,?,NULL,NULL,?)',[conversationId,missing[i].role,missing[i].content,createdAt]);
+    else await q('INSERT INTO b4_ai_messages(conversation_id,role,content,provider,model) VALUES(?,?,?,NULL,NULL)',[conversationId,missing[i].role,missing[i].content]);
+   }
+  }
+  await q('UPDATE b4_ai_conversations SET title=IF(title=\'AI conversation\',?,title),updated_at=CURRENT_TIMESTAMP WHERE id=?',[(messages.find(item=>item.role==='user')?.content||'AI conversation').slice(0,180),conversationId]);
+  res.set('Cache-Control','no-store');res.json({ok:true,imported:missing.length});
  }catch(error){console.error('Legacy AI conversation import failed:',error);res.status(500).json({error:'Could not import previous AI conversation'});}
 });
 
