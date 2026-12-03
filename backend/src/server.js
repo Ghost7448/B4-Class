@@ -1835,7 +1835,7 @@ app.post('/api/ai/import-legacy',requirePermission('USE_AI'),async(req,res)=>{
   if(user.role!=='STUDENT'&&!Number(user.is_super_admin))return res.status(403).json({error:'AI is available to B4 students'});
   const conversationKey=String(req.body?.conversationId||'').trim();
   if(!/^[A-Za-z0-9_-]{12,80}$/.test(conversationKey))return res.status(400).json({error:'Invalid conversation ID'});
-  const incoming=Array.isArray(req.body?.messages)?req.body.messages.slice(-80):[];
+  const incoming=Array.isArray(req.body?.messages)?req.body.messages:[];
   const messages=incoming.map(item=>({role:item?.role==='assistant'?'assistant':'user',content:String(item?.content||'').trim().slice(0,4000)})).filter(item=>item.content);
   if(!messages.length)return res.json({ok:true,imported:0,skipped:true});
   await ensureAiConversationSchema();
@@ -1942,8 +1942,28 @@ app.post('/api/ai', requirePermission('USE_AI'), async (req,res)=>{
    await q("UPDATE b4_ai_conversations SET updated_at=CURRENT_TIMESTAMP WHERE id=?",[aiConversationId]);
   };
 
-  const displayName=String(user.display_name||user.official_name||'B4 student').trim();
-  const instruction='You are B4 AI Assistant for a secondary-school Telecommunication class. You are currently speaking with '+displayName+'. Address the student naturally by this name when appropriate, but do not overuse it. If asked who you are speaking with, use this account name. Do not claim to know personal details beyond the account name and the conversation. Explain academic topics clearly and safely. Do not invent private class data. Prefer Egyptian Arabic for Arabic questions and English for English questions.';
+  // Keep a student-selected form of address across conversations and devices.
+  await q(`CREATE TABLE IF NOT EXISTS b4_ai_preferences(
+    user_id BIGINT UNSIGNED PRIMARY KEY,
+    preferred_name VARCHAR(60) NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_b4_ai_preferences_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  const explicitNamePatterns=[
+    /(?:عايز(?:ك)?|عاوز(?:ك)?|ممكن|لو\s*سمحت)?\s*(?:تناديني|تندهلي|ناديني)\s*(?:باسم\s*|بـ?\s*)[«"“']?([^،.!؟?\n"'»”]{1,60})/i,
+    /\b(?:call\s+me|address\s+me\s+as)\s+[“"']?([^,!.?\n"'”]{1,60})/i
+  ];
+  let requestedName=null;
+  for(const pattern of explicitNamePatterns){const match=rawUserMessage.match(pattern);if(match?.[1]){requestedName=match[1].trim().replace(/\s+/g,' ').slice(0,60);break;}}
+  if(requestedName){
+    requestedName=requestedName.replace(/[«»“”]/g,'').trim();
+    if(requestedName.length>=1)await q('INSERT INTO b4_ai_preferences(user_id,preferred_name) VALUES(?,?) ON DUPLICATE KEY UPDATE preferred_name=VALUES(preferred_name)',[req.session.userId,requestedName]);
+  }
+  const [aiPreferences]=await q('SELECT preferred_name FROM b4_ai_preferences WHERE user_id=? LIMIT 1',[req.session.userId]);
+  const officialName=String(user.official_name||user.display_name||'B4 student').trim();
+  const firstName=officialName.split(/\\s+/)[0]||'B4 student';
+  const preferredName=String(aiPreferences[0]?.preferred_name||firstName).trim();
+  const instruction='You are B4 AI Assistant for a secondary-school Telecommunication class. The signed-in student\'s Official Name is '+officialName+'. Address them by their first name, '+firstName+', unless they have explicitly asked for a different nickname. Their current preferred form of address is '+preferredName+'. Use that exact preferred name naturally and occasionally, not in every sentence. If they ask who you are speaking with, answer using their preferred name. If they explicitly request a new name to be called, acknowledge it and use it from then on. Do not claim to know personal details beyond the account name and conversation. Explain academic topics clearly and safely. Do not invent private class data. Prefer Egyptian Arabic for Arabic questions and English for English questions.';
   const groqKey=String(process.env.GROQ_API_KEY||'').trim();
   const groqModel=String(process.env.GROQ_MODEL||'openai/gpt-oss-20b').trim();
   const geminiKey=String(process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'').trim();
