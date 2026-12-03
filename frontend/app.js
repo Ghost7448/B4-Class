@@ -1389,6 +1389,8 @@ async function loadMe(){
     S.vapidPublicKey='';
   }
   await loadData();trackVisitor().catch(()=>{});render();updateNotificationBadge();profileSyncLoop();startAssignmentCountdown();liveDataLoop();
+  // Import old local AI chats for every signed-in user at normal site startup, not only when they visit B4 AI.
+  if(S.me&&!S.offlineMode){window.b4AiMessages=b4AiLoad();b4AiImportLegacyHistory()}
   if(S.me){
     maybeEnableDeviceNotifications();
     // Ask each signed-in user to enable device notifications on their first visit in this tab session.
@@ -1747,11 +1749,14 @@ function b4AiConversationKey(){
 function b4AiLoad(){try{const x=JSON.parse(localStorage.getItem(b4AiStoreKey())||'[]');return Array.isArray(x)?x:[]}catch{return []}}
 function b4AiSave(){try{localStorage.setItem(b4AiStoreKey(),JSON.stringify((window.b4AiMessages||[]).slice(-80)))}catch{}}
 function b4AiImportLegacyHistory(){
- if(window.b4AiLegacyImportBusy||!S.me||!Array.isArray(window.b4AiMessages)||!window.b4AiMessages.length)return;
+ if(window.b4AiLegacyImportBusy||!S.me||S.offlineMode)return;
+ // Load the pre-AI-Conversations browser history even when the student has not opened the AI page yet.
+ if(!Array.isArray(window.b4AiMessages))window.b4AiMessages=b4AiLoad();
+ if(!window.b4AiMessages.length)return;
  const key=b4AiConversationKey(),flag=b4AiStoreKey()+':legacy-imported:'+key;
  try{if(localStorage.getItem(flag)==='1')return}catch{}
  window.b4AiLegacyImportBusy=true;
- fetch(API+'/api/ai/import-legacy',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({conversationId:key,messages:window.b4AiMessages.slice(-80)})})
+ fetch(API+'/api/ai/import-legacy',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',cache:'no-store',body:JSON.stringify({conversationId:key,messages:window.b4AiMessages.slice(-80)})})
   .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Legacy conversation import failed');try{localStorage.setItem(flag,'1')}catch{};return data})
   .catch(error=>console.warn('B4 AI legacy history import:',error.message))
   .finally(()=>{window.b4AiLegacyImportBusy=false});
