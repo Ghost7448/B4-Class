@@ -4257,3 +4257,164 @@ header>.search{display:flex;align-items:center;min-height:44px;overflow:visible}
   .b4-ai-jump-bottom{width:40px;height:40px;bottom:96px;inset-inline-end:14px}
   .b4-ai-text{font-size:14px;line-height:1.85}
 }
+
+
+/* ===== B4 AI visual refresh: refined workspace + readable chat ===== */
+.b4-ai-page{
+  position:relative;isolation:isolate;overflow:hidden;
+  min-height:calc(100dvh - 28px);
+  margin:-12px;padding:18px clamp(12px,3vw,34px) 22px;
+  color:var(--t);
+  background:
+    radial-gradient(ellipse at 8% 0%,rgba(124,58,237,.17),transparent 38%),
+    radial-gradient(ellipse at 92% 35%,rgba(168,85,247,.10),transparent 34%),
+    linear-gradient(155deg,var(--bg),var(--s2));
+}
+.b4-ai-page:before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.22;
+  background-image:radial-gradient(rgba(196,181,253,.28) .7px,transparent .7px);
+  background-size:22px 22px;mask-image:linear-gradient(to bottom,black,transparent 75%);
+}
+.b4-ai-top{
+  width:min(1080px,100%);min-height:62px;margin:0 auto;padding:3px 0 14px;
+  border-bottom:1px solid color-mix(in srgb,var(--line) 78%,#a78bfa);
+}
+.b4-ai-top>.btn{
+  min-height:39px;border:1px solid var(--line);border-radius:13px;
+  background:color-mix(in srgb,var(--s) 86%,transparent);
+  color:var(--t);font-weight:750;transition:transform .2s,border-color .2s,background .2s;
+}
+.b4-ai-top>.btn:hover{transform:translateY(-1px);border-color:#a78bfa;background:rgba(139,92,246,.10)}
+.b4-ai-brand{gap:11px}
+.b4-ai-mark{
+  width:44px;height:44px;border-radius:15px;font-size:22px;
+  background:linear-gradient(145deg,#c4b5fd 0%,#9333ea 48%,#5b21b6 100%)!important;
+  box-shadow:0 8px 25px rgba(124,58,237,.34),inset 0 1px 0 #ffffff75;
+}
+.b4-ai-brand b{font-size:16px;letter-spacing:-.025em}
+.b4-ai-brand small{font-size:10px;letter-spacing:.015em}
+.b4-ai-workspace{
+  width:min(920px,100%);min-height:calc(100dvh - 118px);
+  margin:0 auto;padding:clamp(18px,3vh,30px) 0 8px;
+}
+.b4-ai-heading{max-width:720px;margin:0 auto 16px}
+.b4-ai-eyebrow{
+  display:inline-flex;align-items:center;gap:8px;padding:6px 11px;
+  border:1px solid rgba(167,139,250,.24);border-radius:999px;
+  background:rgba(124,58,237,.09);font-size:9px;letter-spacing:.17em;
+}
+.b4-ai-eyebrow:before{content:"";width:6px;height:6px;border-radius:50%;background:#a78bfa;box-shadow:0 0 10px #a78bfa}
+.b4-ai-heading h1{font-size:clamp(23px,3.4vw,34px);letter-spacing:-.045em;margin:12px 0 6px}
+.b4-ai-heading p{font-size:12px;line-height:1.75;max-width:550px;margin:auto}
+.b4-ai-messages{
+  flex:1;min-height:280px;max-height:calc(100dvh - 310px);
+  padding:18px clamp(5px,1.5vw,16px);gap:20px;
+  scrollbar-width:thin;scrollbar-color:rgba(167,139,250,.45) transparent;
+}
+.b4-ai-messages::-webkit-scrollbar{width:6px}
+.b4-ai-messages::-webkit-scrollbar-thumb{background:rgba(167,139,250,.38);border-radius:20px}
+.b4-ai-empty{
+  width:min(560px,100%);margin:auto;padding:clamp(20px,4vw,34px);
+  border:1px solid rgba(167,139,250,.20);border-radius:26px;
+  background:linear-gradient(145deg,rgba(139,92,246,.10),color-mix(in srgb,var(--s) 92%,transparent));
+  box-shadow:0 20px 60px rgba(0,0,0,.10),inset 0 1px 0 rgba(255,255,255,.045);
+}
+.b4-ai-empty-icon{
+  width:60px;height:60px;border-radius:20px;margin-bottom:15px;font-size:28px;
+  background:linear-gradient(145deg,#c4b5fd,#9333ea 55%,#5b21b6)!important;
+  box-shadow:0 12px 30px rgba(124,58,237,.3);
+}
+.b4-ai-empty h2{font-size:19px;letter-spacing:-.025em}
+.b4-ai-empty p{font-size:12px;line-height:1.8}
+.b4-ai-suggestions{gap:9px;margin-top:19px}
+.b4-ai-suggestions button{
+  min-height:38px;padding:8px 14px;border-radius:13px;
+  border:1px solid rgba(167,139,250,.25);
+  background:color-mix(in srgb,var(--s) 84%,#7c3aed 16%);
+  color:var(--t);font-size:11px;font-weight:800;
+  transition:transform .18s,border-color .18s,background .18s;
+}
+.b4-ai-suggestions button:hover{transform:translateY(-2px);border-color:#a78bfa;background:rgba(124,58,237,.17)}
+.b4-ai-message{gap:11px;animation:b4AiMessageIn .24s ease both}
+@keyframes b4AiMessageIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.b4-ai-avatar{
+  flex-basis:36px;width:36px;height:36px;border-radius:13px;
+  background:linear-gradient(145deg,#c4b5fd,#9333ea 55%,#5b21b6)!important;
+  box-shadow:0 6px 17px rgba(124,58,237,.23);
+}
+.b4-ai-message.user .b4-ai-avatar{box-shadow:none}
+.b4-ai-bubble{
+  max-width:min(84%,760px);padding:13px 16px 14px;
+  border:1px solid color-mix(in srgb,var(--line) 78%,#a78bfa);
+  border-radius:7px 19px 19px 19px;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--s) 96%,#7c3aed 4%),var(--s));
+  box-shadow:0 8px 24px rgba(0,0,0,.07);
+}
+.b4-ai-message.user .b4-ai-bubble{
+  border-radius:19px 7px 19px 19px;
+  border-color:rgba(167,139,250,.20);
+  background:linear-gradient(145deg,rgba(124,58,237,.15),rgba(124,58,237,.07));
+}
+.b4-ai-role{font-size:9px;letter-spacing:.11em;text-transform:uppercase;margin-bottom:7px;color:#a78bfa}
+.b4-ai-text{font-size:14px;line-height:1.9}
+.b4-ai-text p{margin-bottom:11px}
+.b4-ai-text h1,.b4-ai-text h2,.b4-ai-text h3{letter-spacing:-.025em}
+.b4-ai-text pre{border:1px solid rgba(167,139,250,.20);border-radius:13px}
+.b4-ai-composer{
+  position:relative;z-index:6;align-items:flex-end;gap:9px;
+  max-width:860px;margin:13px auto 0;padding:8px 9px 8px 13px;
+  border:1px solid rgba(167,139,250,.30);border-radius:21px;
+  background:color-mix(in srgb,var(--s) 91%,#7c3aed 9%);
+  box-shadow:0 14px 38px rgba(0,0,0,.14),0 0 0 4px rgba(139,92,246,.055),inset 0 1px 0 rgba(255,255,255,.045);
+  transition:border-color .2s,box-shadow .2s;
+}
+.b4-ai-composer:focus-within{
+  border-color:rgba(167,139,250,.72);
+  box-shadow:0 14px 38px rgba(0,0,0,.16),0 0 0 4px rgba(139,92,246,.12);
+}
+.b4-ai-composer textarea{
+  min-height:48px;max-height:160px;padding:12px 10px!important;
+  font-size:14px;line-height:1.75;
+}
+.b4-ai-composer textarea::placeholder{color:var(--m);opacity:.82}
+.b4-ai-composer button{
+  flex:0 0 44px;width:44px;height:44px;min-width:44px;border-radius:15px;
+  background:linear-gradient(145deg,#a855f7,#7c3aed 58%,#5b21b6)!important;
+  box-shadow:0 7px 18px rgba(124,58,237,.32);
+  transition:transform .18s,filter .18s;
+}
+.b4-ai-composer button:hover:not(:disabled){transform:translateY(-2px);filter:brightness(1.1)}
+.b4-ai-disclaimer{font-size:10px;margin-top:10px;opacity:.8}
+.b4-ai-thinking{padding:10px 0;font-size:12px}
+.b4-ai-jump-bottom{
+  bottom:112px;border-color:rgba(167,139,250,.35);
+  background:color-mix(in srgb,var(--s) 90%,#7c3aed 10%);
+  color:var(--t);box-shadow:0 8px 24px rgba(0,0,0,.20),0 0 0 4px rgba(139,92,246,.07);
+}
+@media(max-width:700px){
+  .b4-ai-page{min-height:calc(100dvh - 14px);margin:-8px;padding:11px 10px 15px}
+  .b4-ai-top{min-height:52px;padding-bottom:11px}
+  .b4-ai-top>.btn{min-height:36px;padding:8px 10px;font-size:10px}
+  .b4-ai-mark{width:38px;height:38px;flex-basis:38px;border-radius:13px}
+  .b4-ai-brand b{font-size:14px}
+  .b4-ai-brand small{font-size:9px}
+  .b4-ai-workspace{min-height:calc(100dvh - 96px);padding-top:20px}
+  .b4-ai-heading{margin-bottom:12px}
+  .b4-ai-heading h1{font-size:23px}
+  .b4-ai-heading p{font-size:11px}
+  .b4-ai-messages{min-height:250px;max-height:calc(100dvh - 280px);padding:12px 1px;gap:16px}
+  .b4-ai-empty{padding:22px 14px;border-radius:21px}
+  .b4-ai-empty-icon{width:52px;height:52px;border-radius:17px}
+  .b4-ai-suggestions{gap:7px}
+  .b4-ai-suggestions button{padding:8px 10px;font-size:10px}
+  .b4-ai-avatar{flex-basis:31px;width:31px;height:31px;border-radius:11px}
+  .b4-ai-bubble{max-width:calc(100% - 40px);padding:11px 12px;border-radius:6px 16px 16px 16px}
+  .b4-ai-message.user .b4-ai-bubble{border-radius:16px 6px 16px 16px}
+  .b4-ai-text{font-size:13px;line-height:1.85}
+  .b4-ai-composer{margin-top:9px;padding:6px 7px 6px 10px;border-radius:17px}
+  .b4-ai-composer textarea{min-height:44px;padding:10px 7px!important;font-size:13px}
+  .b4-ai-composer button{flex-basis:41px;width:41px;height:41px;min-width:41px;border-radius:13px}
+  .b4-ai-disclaimer{font-size:9px;margin-top:8px}
+  .b4-ai-jump-bottom{bottom:100px;inset-inline-end:13px;width:39px;height:39px}
+}
+@media(prefers-reduced-motion:reduce){.b4-ai-message{animation:none}.b4-ai-top>.btn,.b4-ai-suggestions button,.b4-ai-composer button{transition:none}}
