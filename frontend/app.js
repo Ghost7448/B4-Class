@@ -337,20 +337,25 @@ function isSuperAdminAccount(user=S.me){
   return Number(flag)===1||flag===true||String(flag??'').trim().toLowerCase()==='true';
 }
 function applySuperAdminCrown(){
-  const me=S.me,name=String(me?.display_name||'').trim(),isSuper=isSuperAdminAccount(me);
+  const me=S.me;
+  const ownName=String(me?.display_name||'').trim();
+  const publicName=String(window.B4_PUBLIC_SUPER_ADMIN?.display_name||'').trim();
+  const isOwnSuper=isSuperAdminAccount(me);
+  const isSuperName=name=>!!name&&((!!publicName&&name===publicName)||(isOwnSuper&&name===ownName));
   const topName=$('#topName');
   if(topName){
-    const label=(name||t('guest'));
+    const label=(ownName||t('guest'));
     if(topName.textContent!==label)topName.textContent=label;
-    topName.classList.toggle('super-admin-crown-name',isSuper);
-    if(isSuper)topName.setAttribute('title',(name||'Account')+' • Super Admin');
+    const topIsSuper=isSuperName(label);
+    topName.classList.toggle('super-admin-crown-name',topIsSuper);
+    if(topIsSuper)topName.setAttribute('title',label+' • Super Admin');
     else if(String(topName.getAttribute('title')||'').includes('Super Admin'))topName.removeAttribute('title');
   }
   document.querySelectorAll('b,strong,span,small,p,a,button,div').forEach(el=>{
     if(el===topName||el.children.length||!el.childNodes.length)return;
-    const matches=!!name&&el.textContent.trim()===name;
-    if(isSuper&&matches){el.classList.add('super-admin-crown-name');if(!String(el.getAttribute('title')||'').includes('Super Admin'))el.setAttribute('title',name+' • Super Admin');}
-    else if(el.classList.contains('super-admin-crown-name')){el.classList.remove('super-admin-crown-name');}
+    const label=el.textContent.trim(),matches=isSuperName(label);
+    if(matches){el.classList.add('super-admin-crown-name');if(!String(el.getAttribute('title')||'').includes('Super Admin'))el.setAttribute('title',label+' • Super Admin');}
+    else if(el.classList.contains('super-admin-crown-name'))el.classList.remove('super-admin-crown-name');
   });
 }
 function badgeHTML(badges,compact=false){
@@ -3729,4 +3734,16 @@ setupMobileDockAutoHide();showInitialSkeleton();document.documentElement.dataset
   window.addEventListener('scroll',save,{passive:true});
   window.addEventListener('pagehide',save);
   window.addEventListener('load',()=>{if(savedY!==null&&Number.isFinite(savedY)){const restore=()=>window.scrollTo(0,savedY);requestAnimationFrame(()=>requestAnimationFrame(restore));setTimeout(restore,180)}},{once:true});
+})();
+
+
+// Public Super Admin identity lets guests and every signed-in account render the same crown.
+(async function loadPublicSuperAdminIdentity(){
+  try{
+    const response=await fetch('/api/public/super-admin',{credentials:'same-origin',cache:'no-store'});
+    if(!response.ok)return;
+    const data=await response.json();
+    window.B4_PUBLIC_SUPER_ADMIN=data.user||null;
+    applySuperAdminCrown();
+  }catch(error){console.warn('Could not load public Super Admin identity:',error.message)}
 })();
