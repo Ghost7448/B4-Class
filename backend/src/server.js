@@ -585,7 +585,7 @@ async function userById(id) {
 }
 
 
-const SITE_LOCK_EXEMPT = new Set(['/api/auth/login','/api/auth/logout','/api/auth/activate','/api/auth/password-reset/request','/api/auth/password-reset/verify','/api/auth/password-reset/complete','/api/auth/google/login','/api/auth/google/callback','/api/site/status','/api/health']);
+const SITE_LOCK_EXEMPT = new Set(['/api/auth/login','/api/auth/logout','/api/auth/activate','/api/auth/password-reset/request','/api/auth/password-reset/verify','/api/auth/password-reset/complete','/api/auth/google/login','/api/auth/google/callback','/api/site/status','/api/public/super-admin','/api/health']);
 const siteAsset = p => p==='/sw.js' || p==='/manifest.webmanifest' || p.startsWith('/assets/') || p.startsWith('/frontend/') || /\.(?:js|css|map|svg|png|jpg|jpeg|webp|ico|woff2?|ttf)$/i.test(p);
 function lockedSiteHtml(message='This site is temporarily unavailable.') {
   const safe=String(message||'This site is temporarily unavailable.').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
@@ -869,6 +869,17 @@ app.get('/api/classroom/files/:id',requireAuth,async(req,res)=>{
     res.setHeader('Cache-Control','private, max-age=3600');
     res.send(rows[0].data);
   }catch(e){console.error('Classroom attachment read failed:',e.message);res.status(500).json({error:'Could not open attachment'});}
+});
+
+app.get('/api/public/super-admin', async (req,res)=>{
+  try {
+    const [rows]=await q("SELECT id,COALESCE(NULLIF(display_name,''),NULLIF(official_name,'')) display_name FROM users WHERE is_super_admin=1 AND status='ACTIVE' ORDER BY id ASC LIMIT 1");
+    res.setHeader('Cache-Control','no-store, max-age=0');
+    res.json({user:rows[0]||null});
+  } catch(e) {
+    console.error('Public Super Admin lookup failed:',e.message);
+    res.status(500).json({error:'Could not load public account badge'});
+  }
 });
 
 app.get('/api/bootstrap', async (req, res) => {
