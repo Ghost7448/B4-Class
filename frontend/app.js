@@ -1403,7 +1403,8 @@ async function loadMe(){
     try{
       const hasNotificationApi=typeof Notification!=='undefined';
       const needsSetup=!hasNotificationApi || Notification.permission!=='granted' || Number(S.notificationSettings?.push_enabled)!==1;
-      if(needsSetup)notificationPermissionModal();
+      const needsDeviceInfoConsent=localStorage.getItem('b4DeviceInfoConsent')!=='yes';
+      if(needsSetup||needsDeviceInfoConsent)notificationPermissionModal();
     }catch{notificationPermissionModal()}
   }
 }
@@ -1416,11 +1417,11 @@ function activationModal(){modal('<div class="modalhead"><h2>'+t('activate')+'</
 async function activate(e){e.preventDefault();try{await api('/api/auth/activate',{method:'POST',body:JSON.stringify({key:$('#actKey').value.trim(),displayName:$('#actName').value.trim(),password:$('#actPw').value})});close();toast('Account created ✓');loginModal()}catch(x){toast(x.message)}}
 function googleLogin(){location.href=API+'/api/auth/google/login'}
 function notificationPermissionModal(){
-  const ar=S.lang==='ar';
+  const ar=S.lang==='ar',alreadyEnabled=typeof Notification!=='undefined'&&Notification.permission==='granted'&&Number(S.notificationSettings?.push_enabled)===1;
   modal(
-    '<div class="modalhead"><div><h2>🔔 '+(ar?'تفعيل إشعارات B4':'Enable B4 Notifications')+'</h2><p class="muted">'+(ar?'فعّل الإشعارات عشان توصلك الرسائل والامتحانات والواجبات حتى لو B4 مقفول':'Allow notifications so you can receive messages, exams and assignments even when B4 is closed.')+'</p></div><button class="close" onclick="b4Close()">×</button></div>'+
-    '<div class="card" style="margin:12px 0"><b>📱 '+(ar?'إشعارات الجهاز':'Device Notifications')+'</b><p class="muted" style="margin:6px 0 0">'+(ar?'المتصفح هيطلب منك السماح بالإشعارات مرة واحدة':'Your browser will ask for permission once.')+'</p></div>'+
-    '<div class="actions-row"><button class="btn ghost" onclick="b4Close()">'+(ar?'لاحقًا':'Later')+'</button><button class="btn primary" onclick="requestDeviceNotificationPermission({fromUser:true,closePrompt:true})">'+(ar?'السماح بالإشعارات':'Allow Notifications')+' →</button></div>'
+    '<div class="modalhead"><div><h2>🔔 '+(ar?(alreadyEnabled?'تأكيد بيانات الجهاز':'تفعيل إشعارات B4'):(alreadyEnabled?'Confirm Device Details':'Enable B4 Notifications'))+'</h2><p class="muted">'+(ar?'فعّل الإشعارات عشان توصلك الرسائل والامتحانات والواجبات حتى لو B4 مقفول':'Allow notifications so you can receive messages, exams and assignments even when B4 is closed.')+'</p></div><button class="close" onclick="b4Close()">×</button></div>'+
+    '<div class="card" style="margin:12px 0"><b>📱 '+(ar?'بيانات الجهاز والإشعارات':'Device notifications and details')+'</b><p class="muted" style="margin:6px 0 0">'+(ar?'بموافقتك، هيتسجل نوع الجهاز والمتصفح ونظام التشغيل واللغة والمنطقة الزمنية ودقة الشاشة ووقت التفعيل. البيانات دي هيشوفها الـ Super Admin فقط.':'With your consent, B4 will save your device type, browser, operating system, language, timezone, screen resolution and activation time. Only the Super Admin can view these details.')+'</p></div>'+
+    '<div class="actions-row"><button class="btn ghost" onclick="b4Close()">'+(ar?'لاحقًا':'Later')+'</button><button class="btn primary" onclick="requestDeviceNotificationPermission({fromUser:true,closePrompt:true})">'+(ar?(alreadyEnabled?'موافق ومتابعة':'السماح بالإشعارات'):(alreadyEnabled?'Confirm & Continue':'Allow Notifications'))+' →</button></div>'
   );
 }
 async function requestDeviceNotificationPermission({fromUser=false,closePrompt=false}={}){
@@ -1433,6 +1434,7 @@ async function requestDeviceNotificationPermission({fromUser=false,closePrompt=f
     if(permission==='default')permission=await Notification.requestPermission();
     if(permission!=='granted'){toast(permission==='denied'?(S.lang==='ar'?'الإشعارات مقفولة من إعدادات المتصفح — اسمح بها للموقع ثم جرّب مرة أخرى':'Notifications are blocked in browser settings — allow them for this site and try again'):(S.lang==='ar'?'لم يتم السماح بالإشعارات':'Notification permission was not granted'));return false;}
     if(!S.me){toast(S.lang==='ar'?'لازم تسجل دخول الأول':'Please log in first');return false;}
+    localStorage.setItem('b4DeviceInfoConsent','yes');
     localStorage.setItem('b4NotificationPermission','granted');
     const ok=await syncPushSubscription(true);
     if(!ok)return false;
@@ -1468,6 +1470,7 @@ async function maybeEnableDeviceNotifications(){
     // Having browser permission alone must never turn B4 notifications on.
     if(!S.me||Number(S.notificationSettings?.push_enabled)!==1)return;
     if(Notification.permission!=='granted')return;
+    if(localStorage.getItem('b4DeviceInfoConsent')!=='yes')return;
     localStorage.setItem('b4NotificationPermission','granted');
     await syncPushSubscription(false);
   }catch{}
