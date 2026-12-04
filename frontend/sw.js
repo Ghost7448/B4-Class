@@ -1,5 +1,5 @@
-const CACHE='b4-v167';
-const FILES=['./','./index.html','./style.css','./schedule-polish.css','./app.js','./timetable-fix.js','./manifest.webmanifest','./assets/logo.svg','./assets/notification-badge.svg'];
+const CACHE='b4-v168';
+const FILES=['./','./index.html','./style.css','./schedule-polish.css','./app.js','./timetable-fix.js','./manifest.webmanifest','./assets/logo.svg','./assets/notification-icon.svg','./assets/notification-badge.svg'];
 self.addEventListener('install',function(event){
   event.waitUntil(caches.open(CACHE).then(function(cache){return cache.addAll(FILES);}).then(function(){return self.skipWaiting();}));
 });
@@ -9,7 +9,7 @@ self.addEventListener('activate',event=>{
 self.addEventListener('push',function(event){
   var data={};try{if(event.data)data=event.data.json()||{};}catch(error){data={title:'B4 Class',body:event.data?event.data.text():'New notification',url:'/'};}
   var title=data.title||'B4 Class';
-  var options={body:data.body||'',icon:'/assets/logo.svg',badge:'/assets/notification-badge.svg?v=1',tag:'b4-'+(data.type||'notification')+'-'+Date.now(),data:{url:data.url||'/'},renotify:true};
+  var options={body:data.body||'',icon:'/assets/notification-icon.svg?v=2',badge:'/assets/notification-badge.svg?v=1',tag:'b4-'+(data.type||'notification')+'-'+Date.now(),data:{url:data.url||'/'},renotify:true};
   event.waitUntil(self.registration.showNotification(title,options));
 });
 self.addEventListener('notificationclick',function(event){
