@@ -1,4 +1,4 @@
-const CACHE='b4-v169';
+const CACHE='b4-v170';
 const FILES=['./','./index.html','./style.css','./schedule-polish.css','./app.js','./timetable-fix.js','./manifest.webmanifest','./assets/logo.svg','./assets/notification-icon.svg','./assets/notification-badge.svg'];
 self.addEventListener('install',function(event){
   event.waitUntil(caches.open(CACHE).then(function(cache){return cache.addAll(FILES);}).then(function(){return self.skipWaiting();}));
