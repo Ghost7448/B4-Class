@@ -1180,7 +1180,7 @@ function teacherCenterV(){const ar=S.lang==='ar';return title(t('teacherCenter')
 function settingsV(){
   const ar=S.lang==='ar';
   const ns=S.notificationSettings||{};
-  const pushOn=Number(ns.push_enabled)===1;
+  const pushOn=typeof Notification!=='undefined' && Notification.permission==='granted' && Number(ns.push_enabled)===1;
   const alerts=[
     ['class_chat_messages','💬',ar?'رسائل شات الفصل':'Class Chat messages'],
     ['class_chat_reply','↩',ar?'الردود على رسائلك في شات الفصل':'Replies to your Class Chat messages'],
@@ -1200,9 +1200,9 @@ function settingsV(){
   return title(t('settings'),ar?'إعدادات الحساب واللغة والمظهر والتنبيهات وإشعارات الجهاز وربط Google.':'Account, language, theme, Alerts, device notifications and Google linking.')+
   '<div class="grid c2"><div class="card"><h3>'+ (ar?'الملف الشخصي':'Profile') +'</h3><form class="form" onsubmit="saveProfile(event)"><label>'+ (ar?'اسم العرض':'Display name') +'<input id="displayName" value="'+esc(S.me?.display_name||'')+'" required></label><label>'+ (ar?'صورة الملف الشخصي':'Profile image') +'<input id="profileAvatar" type="file" accept="image/png,image/jpeg,image/webp"></label><button class="btn primary">'+t('save')+'</button></form><button class="btn ghost" onclick="passwordModal()">'+(ar?'تغيير كلمة المرور':'Change password')+'</button><button class="btn danger" onclick="logout()"> '+t('logout')+'</button></div>'+
   '<div class="card"><h3>'+ (ar?'التفضيلات':'Preferences') +'</h3><div class="settings-lang"><span class="muted">'+t('arabic')+' / '+t('english')+'</span><div><button class="btn '+(S.lang==='en'?'primary':'ghost')+'" onclick="setLang(\'en\')">EN</button><button class="btn '+(S.lang==='ar'?'primary':'ghost')+'" onclick="setLang(\'ar\')">عربي</button></div></div><button class="btn ghost" onclick="toggleTheme()">'+(S.theme==='dark'?t('light'):t('dark'))+'</button><hr><h3>Google</h3><p class="muted">'+(S.linked.length?(ar?'Google مرتبط':'Google linked'):(ar?'Google غير مرتبط':'Google not linked'))+'</p><button class="btn primary" onclick="googleLink()">'+(S.linked.length?(ar?'إعادة ربط Google':'Relink Google'):(ar?'ربط Google':'Link Google'))+'</button>'+(S.linked.length?'<button class="btn danger" onclick="unlinkGoogle()">'+(ar?'إلغاء ربط Google':'Unlink Google')+'</button>':'')+'</div>'+
-  '<div class="card" style="grid-column:1/-1"><div class="head"><div><h3>🔔 '+(ar?'Alerts / إشعارات B4':'B4 Alerts')+'</h3><p class="muted">'+(ar?'الاختيارات دي تتحكم في التنبيهات اللي تظهر داخل B4 ويمكن إرسالها كإشعارات للجهاز':'These control the Alerts shown inside B4 and the event types that may be pushed to your device.')+'</p></div></div>'+alertRows+
-  '<div class="actions-row" style="margin:12px 0"><button type="button" class="btn ghost" onclick="sendTestPush()">🔔 '+(ar?'تجربة إشعار على التليفون':'Test phone notification')+'</button></div>'+
-  '<div class="settings-lang notification-setting-row" style="margin-top:8px"><div><b>📱 '+(ar?'إشعارات الجهاز':'Device Notifications')+'</b><small class="muted" style="display:block;margin-top:3px">'+(ar?'تظهر حتى لو B4 مقفول — فعّلها مرة واحدة من جهازك':'Can appear even when B4 is closed — enable them once on your device')+'</small></div><div class="actions-row"><button type="button" class="btn '+(pushOn?'primary':'ghost')+'" onclick="togglePushNotifications('+(pushOn?'false':'true')+')">'+(pushOn?(ar?'مفعلة ✓':'Enabled ✓'):(ar?'تفعيل':'Enable'))+'</button>'+'</div></div>'+
+  '<div class="card" style="grid-column:1/-1"><div class="head"><div><h3>🔔 '+(ar?'Alerts / إشعارات B4':'B4 Alerts')+'</h3><p class="muted">'+(ar?'الاختيارات دي تتحكم في التنبيهات اللي تظهر داخل B4 ويمكن إرسالها كإشعارات للجهاز':'These control the Alerts shown inside B4 and the event types that may be pushed to your device.')+'</p></div></div>'+
+  '<div class="settings-lang notification-setting-row" style="margin-top:8px"><div><b>📱 '+(ar?'إشعارات الجهاز':'Device Notifications')+'</b><small class="muted" style="display:block;margin-top:3px">'+(ar?'تظهر حتى لو B4 مقفول — فعّلها مرة واحدة من جهازك':'Can appear even when B4 is closed — enable them once on your device')+'</small></div><div class="actions-row"><button type="button" class="btn '+(pushOn?'primary':'ghost')+'" onclick="togglePushNotifications('+(pushOn?'false':'true')+')">'+(pushOn?(ar?'مفعلة ✓':'Enabled ✓'):(ar?'تفعيل':'Enable'))+'</button></div></div>'+
+  '<div class="actions-row" style="margin:12px 0"><button type="button" class="btn ghost" onclick="sendTestPush()">🔔 '+(ar?'تجربة إشعار على التليفون':'Test phone notification')+'</button></div>'+alertRows+
   '</div></div>';
 }
 function devV(){return title(t('developers'),'The Wep Devoleper')+'<div class="grid developers-grid">'+S.developers.map(d=>'<article class="card developer-card"><div class="developer-photo"><img class="avatar xl" src="'+esc(d.avatar_url||BROKEN_IMAGE_FALLBACK)+'"></div><div class="developer-info"><span class="badge">B4 DEVELOPER</span>'+(d.title?'<span class="developer-title">'+esc(d.title)+'</span>':'')+(d.title2?'<span class="developer-title">'+esc(d.title2)+'</span>':'')+'<h3>'+esc(d.name)+'</h3>'+(d.link_url?'<a class="btn ghost developer-link" href="'+esc(d.link_url)+'" target="_blank" rel="noopener">Open profile ↗</a>':'')+'</div></article>').join('')||'<div class="card empty">No developers added yet.</div>'+'</div>'}
@@ -1374,6 +1374,7 @@ async function loadMe(){
       const ns=await api('/api/notifications/settings');
       S.notificationSettings={...(S.notificationSettings||{}),...(ns.settings||{})};
       S.vapidPublicKey=ns.vapidPublicKey||'';
+      await reconcileDeviceNotificationState();
     }catch{
       S.notificationSettings={...(S.notificationSettings||{}),push_enabled:0};
       S.vapidPublicKey='';
@@ -1393,17 +1394,12 @@ async function loadMe(){
   if(S.me&&!S.offlineMode){window.b4AiMessages=b4AiLoad();b4AiImportLegacyHistory()}
   if(S.me){
     maybeEnableDeviceNotifications();
-    // Ask each signed-in user to enable device notifications on their first visit in this tab session.
-    // The browser's native permission prompt must be opened by the user's tap in the modal.
+    // Show the opt-in reminder again after every refresh until device push is truly enabled.
     try{
-      const promptKey='b4DeviceNotificationPrompt:'+S.me.id;
-      const canAsk=typeof Notification!=='undefined' && Notification.permission!=='denied';
-      const needsSetup=canAsk && (Notification.permission==='default' || Number(S.notificationSettings?.push_enabled)!==1);
-      if(needsSetup && !sessionStorage.getItem(promptKey)){
-        sessionStorage.setItem(promptKey,'1');
-        notificationPermissionModal();
-      }
-    }catch{}
+      const hasNotificationApi=typeof Notification!=='undefined';
+      const needsSetup=!hasNotificationApi || Notification.permission!=='granted' || Number(S.notificationSettings?.push_enabled)!==1;
+      if(needsSetup)notificationPermissionModal();
+    }catch{notificationPermissionModal()}
   }
 }
 async function loadData(){try{const d=await api('/api/bootstrap');const server=Number(d.server_now_ms)||Date.now();S.serverNowMs=server;if(!Number.isFinite(Number(S.serverClockOffsetMs))||!S.serverClockOffsetMs)S.serverClockOffsetMs=server-Date.now();Object.assign(S,{students:d.students||[],teachers:d.teachers||[],subjects:d.subjects||[],schedule:d.schedule||[],assignments:d.assignments||[],announcements:d.announcements||[],resources:d.resources||[],exams:d.exams||[],messages:Array.isArray(d.messages)?d.messages:S.messages,notifications:d.notifications||[]});saveChatHistoryCache('class',S.messages);try{S.developers=(await api('/api/admin/developers/public')).developers||[]}catch{}try{S.accounts=(await api('/api/admin/accounts')).accounts||[]}catch{}updateNotificationBadge();S.error=''}catch(e){S.error=e.message}}
@@ -1419,10 +1415,10 @@ function notificationPermissionModal(){
   modal(
     '<div class="modalhead"><div><h2>🔔 '+(ar?'تفعيل إشعارات B4':'Enable B4 Notifications')+'</h2><p class="muted">'+(ar?'فعّل الإشعارات عشان توصلك الرسائل والامتحانات والواجبات حتى لو B4 مقفول':'Allow notifications so you can receive messages, exams and assignments even when B4 is closed.')+'</p></div><button class="close" onclick="b4Close()">×</button></div>'+
     '<div class="card" style="margin:12px 0"><b>📱 '+(ar?'إشعارات الجهاز':'Device Notifications')+'</b><p class="muted" style="margin:6px 0 0">'+(ar?'المتصفح هيطلب منك السماح بالإشعارات مرة واحدة':'Your browser will ask for permission once.')+'</p></div>'+
-    '<div class="actions-row"><button class="btn ghost" onclick="b4Close()">'+(ar?'لاحقًا':'Later')+'</button><button class="btn primary" onclick="requestDeviceNotificationPermission({fromUser:true})">'+(ar?'السماح بالإشعارات':'Allow Notifications')+' →</button></div>'
+    '<div class="actions-row"><button class="btn ghost" onclick="b4Close()">'+(ar?'لاحقًا':'Later')+'</button><button class="btn primary" onclick="requestDeviceNotificationPermission({fromUser:true,closePrompt:true})">'+(ar?'السماح بالإشعارات':'Allow Notifications')+' →</button></div>'
   );
 }
-async function requestDeviceNotificationPermission({fromUser=false}={}){
+async function requestDeviceNotificationPermission({fromUser=false,closePrompt=false}={}){
   try{
     if(!('Notification' in window)){toast(S.lang==='ar'?'المتصفح لا يدعم إشعارات الجهاز':'This browser does not support device notifications');return false;}
     if(!window.isSecureContext){toast(S.lang==='ar'?'إشعارات الجهاز تحتاج HTTPS':'Device notifications require HTTPS');return false;}
@@ -1438,9 +1434,27 @@ async function requestDeviceNotificationPermission({fromUser=false}={}){
     const d=await api('/api/notifications/settings',{method:'PATCH',body:JSON.stringify({...S.notificationSettings,chat_messages:1,class_chat_messages:1,class_chat_reply:1,teacher_chat_messages:1,teacher_chat_reply:1,exam_notifications:1,exam_results:1,announcement_notifications:1,assignment_notifications:1,resource_notifications:1,system_notifications:1,push_enabled:1})});
     S.notificationSettings={...(S.notificationSettings||{}),...(d.settings||{}),push_enabled:1};
     render();
+    if(closePrompt)b4Close();
     toast(S.lang==='ar'?'تم تفعيل إشعارات الجهاز ✓':'Device notifications enabled ✓');
     return true;
   }catch(e){console.error('B4 device notifications:',e);toast((S.lang==='ar'?'فشل تفعيل الإشعارات: ':'Could not enable notifications: ')+(e?.message||'Unknown error'));return false;}
+}
+async function reconcileDeviceNotificationState(){
+  try{
+    const enabled=Number(S.notificationSettings?.push_enabled)===1;
+    if(!enabled)return;
+    const permission=typeof Notification!=='undefined'?Notification.permission:'unsupported';
+    let subscription=null;
+    if(permission==='granted'&&'serviceWorker' in navigator&&'PushManager' in window){
+      const registration=await navigator.serviceWorker.getRegistration('/');
+      subscription=registration?await registration.pushManager.getSubscription():null;
+    }
+    if(permission!=='granted'||!subscription){
+      const next={...(S.notificationSettings||{}),push_enabled:0};
+      S.notificationSettings=next;
+      await api('/api/notifications/settings',{method:'PATCH',body:JSON.stringify(next)});
+    }
+  }catch(error){console.warn('Could not verify device notification state:',error?.message||error)}
 }
 async function maybeEnableDeviceNotifications(){
   try{
