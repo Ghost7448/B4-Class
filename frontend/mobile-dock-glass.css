@@ -87,3 +87,38 @@
 @media(prefers-reduced-motion:reduce){
   .mobile-dock button,.mobile-dock .mobile-dock-glass{transition:none!important}
 }
+
+/* Integrated dock controls: no separate button tiles or selection boxes */
+@media(max-width:800px){
+  .mobile-dock > button,
+  .mobile-dock > button:hover,
+  .mobile-dock > button:active,
+  .mobile-dock > button:focus,
+  .mobile-dock > button:focus-visible,
+  .mobile-dock > button.dock-glass-hover,
+  .mobile-dock > button[aria-current],
+  .mobile-dock > button.active,
+  .mobile-dock > button.selected{
+    background:transparent!important;
+    background-color:transparent!important;
+    border:0!important;
+    outline:0!important;
+    box-shadow:none!important;
+    border-radius:0!important;
+    -webkit-appearance:none!important;
+    appearance:none!important;
+  }
+  .mobile-dock > button:before,
+  .mobile-dock > button:after{
+    content:none!important;
+    display:none!important;
+  }
+  .mobile-dock > button.dock-glass-hover,
+  .mobile-dock > button:focus-visible{
+    transform:translateY(-1px) scale(1.04)!important;
+    text-shadow:none!important;
+  }
+  .mobile-dock > button:focus:not(:focus-visible){
+    outline:none!important;
+  }
+}
