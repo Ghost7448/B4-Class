@@ -344,3 +344,42 @@
   .mobile-dock .dock-icon{font-size:21px}
   .mobile-dock .dock-label{font-size:9px}
 }
+
+
+/* Active lens follows the selected destination, not the page we left */
+@media(max-width:800px){
+  .mobile-dock{overflow:hidden!important}
+  .mobile-dock .mobile-dock-glass{
+    opacity:0;
+    transform:translate3d(var(--lens-x,-100px),-50%,0) scale(.72);
+    transition:opacity .22s ease,transform .34s cubic-bezier(.18,.9,.22,1);
+  }
+  .mobile-dock.dock-lens-active .mobile-dock-glass,
+  .mobile-dock.dock-pressing .mobile-dock-glass{
+    opacity:1!important;
+    transform:translate3d(var(--lens-x),-50%,0) scale(1)!important;
+  }
+  .mobile-dock>button.dock-glass-hover,
+  .mobile-dock>button.dock-current{
+    color:var(--p)!important;
+  }
+  .mobile-dock>button.dock-current .dock-icon,
+  .mobile-dock>button.dock-glass-hover .dock-icon{
+    transform:translateY(-3px) scale(1.2);
+    filter:drop-shadow(0 3px 9px color-mix(in srgb,var(--p) 48%,transparent));
+  }
+  .mobile-dock .dock-icon{font-size:0!important;line-height:1}
+  .mobile-dock .dock-icon svg{
+    width:24px;height:24px;display:block;overflow:visible;
+    stroke:currentColor;fill:none;stroke-width:1.8;
+    stroke-linecap:round;stroke-linejoin:round;
+    transition:transform .28s cubic-bezier(.2,.8,.2,1),filter .25s ease;
+  }
+  .mobile-dock>button.dock-current .dock-label,
+  .mobile-dock>button.dock-glass-hover .dock-label{
+    opacity:1;text-shadow:0 0 12px color-mix(in srgb,var(--p) 38%,transparent);
+  }
+  .mobile-dock .mobile-dock-glass:before{
+    animation:dock-lens-orbit 3.2s linear infinite!important;
+  }
+}
