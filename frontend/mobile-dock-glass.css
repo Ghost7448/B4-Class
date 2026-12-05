@@ -1,0 +1,75 @@
+/* B4 mobile dock — long-press Liquid Glass interaction */
+@media (max-width:800px){
+  .mobile-dock{
+    position:fixed;
+    isolation:isolate;
+    overflow:visible;
+    padding:7px;
+    min-height:66px;
+    border-radius:23px;
+    gap:5px;
+    touch-action:pan-y;
+    transform:translateZ(0);
+    transition:border-color .25s ease,box-shadow .25s ease,background .25s ease;
+  }
+  .mobile-dock button{
+    position:relative;
+    z-index:2;
+    min-width:0;
+    min-height:51px;
+    border-radius:17px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:3px;
+    padding:6px 2px;
+    color:var(--m,var(--t));
+    font-weight:750;
+    -webkit-tap-highlight-color:transparent;
+    user-select:none;
+    transition:color .2s ease,transform .2s ease;
+  }
+  .mobile-dock button::first-line{font-size:21px;font-weight:850;line-height:1.1}
+  .mobile-dock button.dock-glass-hover{color:var(--t);transform:scale(1.035)}
+  .mobile-dock-glass{
+    position:absolute;
+    z-index:1;
+    left:7px;
+    top:7px;
+    width:20%;
+    height:51px;
+    border-radius:17px;
+    pointer-events:none;
+    opacity:0;
+    transform:translate3d(0,0,0) scale(.88);
+    transform-origin:center;
+    background:
+      linear-gradient(145deg,rgba(255,255,255,.36),rgba(255,255,255,.10) 42%,rgba(167,139,250,.17)),
+      color-mix(in srgb,var(--s) 54%,rgba(255,255,255,.18));
+    border:1px solid rgba(255,255,255,.48);
+    box-shadow:0 8px 25px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.72),inset 0 -1px 0 rgba(255,255,255,.12);
+    -webkit-backdrop-filter:blur(26px) saturate(190%);
+    backdrop-filter:blur(26px) saturate(190%);
+    transition:opacity .18s ease,transform .22s cubic-bezier(.2,.85,.2,1),width .18s ease;
+    will-change:transform,width;
+  }
+  .mobile-dock-glass:before{
+    content:"";position:absolute;inset:1px 1px auto;height:48%;border-radius:16px 16px 50% 50%;
+    background:linear-gradient(180deg,rgba(255,255,255,.40),transparent);
+    pointer-events:none;
+  }
+  .mobile-dock-glass:after{
+    content:"";position:absolute;left:16%;right:16%;bottom:4px;height:2px;border-radius:9px;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.72),transparent);
+    filter:blur(.4px);
+  }
+  .mobile-dock.dock-pressing{
+    border-color:rgba(255,255,255,.48);
+    box-shadow:0 18px 48px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.5),0 0 0 4px rgba(167,139,250,.08);
+  }
+  .mobile-dock.dock-pressing .mobile-dock-glass{opacity:1;transform:translate3d(var(--dock-x,0px),0,0) scale(1)}
+  @media(prefers-reduced-motion:reduce){
+    .mobile-dock,.mobile-dock button,.mobile-dock-glass{transition:none!important}
+  }
+}
