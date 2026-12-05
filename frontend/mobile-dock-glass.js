@@ -2,7 +2,7 @@
 (()=>{
   const dock=document.querySelector('.mobile-dock');
   if(!dock||dock.dataset.glassReady==='capsule-v3')return;
-  dock.dataset.glassReady='capsule-v3';
+  dock.dataset.glassReady='capsule-v4';
   const lens=document.createElement('span');
   lens.className='mobile-dock-glass';lens.setAttribute('aria-hidden','true');dock.prepend(lens);
   const buttons=()=>[...dock.querySelectorAll('button')];
@@ -62,3 +62,8 @@
   },true);
   window.addEventListener('blur',reset);
 })();
+  // Prevent native text selection, copy handles and long-press context menus.
+  const stopNativeSelection=e=>{if(e.target.closest?.('.mobile-dock'))e.preventDefault()};
+  dock.addEventListener('contextmenu',stopNativeSelection,true);
+  dock.addEventListener('selectstart',stopNativeSelection,true);
+  dock.addEventListener('dragstart',stopNativeSelection,true);
