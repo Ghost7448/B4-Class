@@ -1,69 +1,115 @@
-/* B4 — stable long-press liquid glass lens */
+/* B4 — interactive transparent dock lens */
 (()=>{
   const dock=document.querySelector('.mobile-dock');
-  if(!dock||dock.dataset.glassReady==='capsule-v3')return;
-  dock.dataset.glassReady='capsule-v4';
+  if(!dock||dock.dataset.glassReady==='lens-v5')return;
+  dock.dataset.glassReady='lens-v5';
+
+  const buttons=[...dock.querySelectorAll('button')];
+  buttons.forEach(button=>{
+    if(button.dataset.lensReady)return;
+    const parts=button.innerHTML.split(/<br\s*\/?\s*>/i);
+    const icon=(parts[0]||'').replace(/<[^>]*>/g,'').trim();
+    const label=(parts.slice(1).join(' ')||button.textContent.replace(icon,'')).replace(/<[^>]*>/g,'').trim();
+    button.innerHTML='<span class="dock-icon">'+icon+'</span><span class="dock-label">'+label+'</span>';
+    button.dataset.lensReady='1';
+  });
+
   const lens=document.createElement('span');
-  lens.className='mobile-dock-glass';lens.setAttribute('aria-hidden','true');dock.prepend(lens);
-  const buttons=()=>[...dock.querySelectorAll('button')];
-  let timer=0,pointerId=null,active=false,start=null,current=null,x=0;
+  lens.className='mobile-dock-glass';
+  lens.setAttribute('aria-hidden','true');
+  dock.prepend(lens);
+
+  let holdTimer=0,pointerId=null,active=false,startButton=null,currentButton=null;
   let suppressNativeClick=false;
-  const setX=clientX=>{
+  const allButtons=()=>[...dock.querySelectorAll('button')];
+
+  function positionLens(clientX){
     const rect=dock.getBoundingClientRect();
     const diameter=innerWidth<=380?62:68;
-    const half=diameter/2;
-    const px=Math.max(half+5,Math.min(rect.width-half-5,clientX-rect.left));
+    const px=Math.max(diameter/2+5,Math.min(rect.width-diameter/2-5,clientX-rect.left));
     dock.style.setProperty('--lens-x',px+'px');
-  };
-  const getButton=clientX=>{
-    const rect=dock.getBoundingClientRect();
-    const px=clientX-rect.left;
-    const list=buttons();
-    return list.find(b=>{const r=b.getBoundingClientRect();return clientX>=r.left&&clientX<=r.right&&r.top<rect.bottom&&r.bottom>rect.top})||
-      list.reduce((best,b)=>{const r=b.getBoundingClientRect(),d=Math.abs(clientX-(r.left+r.width/2));return !best||d<best.d?{b,d}:best},null)?.b||null;
-  };
-  const highlight=clientX=>{
-    const b=getButton(clientX);if(!b)return;
-    current=b;buttons().forEach(item=>item.classList.toggle('dock-glass-hover',item===b));
-  };
-  const reset=()=>{
-    clearTimeout(timer);timer=0;pointerId=null;active=false;start=null;current=null;
+  }
+  function buttonAt(clientX){
+    const list=allButtons();
+    return list.find(button=>{
+      const r=button.getBoundingClientRect();
+      return clientX>=r.left&&clientX<=r.right&&r.top<dock.getBoundingClientRect().bottom&&r.bottom>dock.getBoundingClientRect().top;
+    })||list.reduce((best,button)=>{
+      const r=button.getBoundingClientRect(),distance=Math.abs(clientX-(r.left+r.width/2));
+      return !best||distance<best.distance?{button,distance}:best;
+    },null)?.button||null;
+  }
+  function highlight(clientX){
+    const next=buttonAt(clientX);
+    if(!next)return;
+    currentButton=next;
+    allButtons().forEach(button=>{
+      const selected=button===next;
+      button.classList.toggle('dock-glass-hover',selected);
+      button.setAttribute('data-lens-active',selected?'true':'false');
+    });
+  }
+  function reset(){
+    clearTimeout(holdTimer);
+    holdTimer=0;pointerId=null;active=false;startButton=null;currentButton=null;
     dock.classList.remove('dock-pressing');
-    buttons().forEach(b=>b.classList.remove('dock-glass-hover'));
-  };
-  dock.addEventListener('pointerdown',e=>{
-    const b=e.target.closest?.('button');if(!b||e.button!==0)return;
-    clearTimeout(timer);pointerId=e.pointerId;start=b;current=b;x=e.clientX;
-    timer=setTimeout(()=>{
-      if(pointerId!==e.pointerId)return;
-      active=true;dock.classList.add('dock-pressing');setX(x);highlight(x);
-    },280);
+    allButtons().forEach(button=>{
+      button.classList.remove('dock-glass-hover');
+      button.removeAttribute('data-lens-active');
+    });
+  }
+
+  dock.addEventListener('pointerdown',event=>{
+    const button=event.target.closest('button');
+    if(!button||event.button!==0)return;
+    clearTimeout(holdTimer);
+    pointerId=event.pointerId;startButton=button;currentButton=button;
+    const startX=event.clientX;
+    holdTimer=setTimeout(()=>{
+      if(pointerId!==event.pointerId)return;
+      active=true;
+      dock.classList.add('dock-pressing');
+      positionLens(startX);
+      highlight(startX);
+    },260);
   });
-  document.addEventListener('pointermove',e=>{
-    if(pointerId!==e.pointerId)return;
-    x=e.clientX;if(!active)return;
-    setX(x);highlight(x);
+
+  document.addEventListener('pointermove',event=>{
+    if(pointerId!==event.pointerId||!active)return;
+    positionLens(event.clientX);
+    highlight(event.clientX);
   },{passive:true});
-  document.addEventListener('pointerup',e=>{
-    if(pointerId!==e.pointerId)return;
+
+  document.addEventListener('pointerup',event=>{
+    if(pointerId!==event.pointerId)return;
     if(!active){reset();return;}
-    e.preventDefault();
-    const target=getButton(e.clientX)||current||start;
+    event.preventDefault();
+    const target=buttonAt(event.clientX)||currentButton||startButton;
     reset();
     if(target){
       suppressNativeClick=true;
       target.click();
-      setTimeout(()=>{suppressNativeClick=false},450);
+      setTimeout(()=>{suppressNativeClick=false},500);
     }
   },true);
-  document.addEventListener('pointercancel',e=>{if(pointerId===e.pointerId)reset()},true);
-  dock.addEventListener('click',e=>{
-    if(suppressNativeClick&&e.detail>0){e.preventDefault();e.stopImmediatePropagation();suppressNativeClick=false}
+
+  document.addEventListener('pointercancel',event=>{
+    if(pointerId===event.pointerId)reset();
   },true);
-  window.addEventListener('blur',reset);
-})();
-  // Prevent native text selection, copy handles and long-press context menus.
-  const stopNativeSelection=e=>{if(e.target.closest?.('.mobile-dock'))e.preventDefault()};
+
+  dock.addEventListener('click',event=>{
+    if(suppressNativeClick&&event.detail>0){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      suppressNativeClick=false;
+    }
+  },true);
+
+  const stopNativeSelection=event=>{
+    if(event.target.closest?.('.mobile-dock'))event.preventDefault();
+  };
   dock.addEventListener('contextmenu',stopNativeSelection,true);
   dock.addEventListener('selectstart',stopNativeSelection,true);
   dock.addEventListener('dragstart',stopNativeSelection,true);
+  window.addEventListener('blur',reset);
+})();
