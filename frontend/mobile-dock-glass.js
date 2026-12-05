@@ -59,7 +59,7 @@
     if(pointerId===e.pointerId){clearTimeout(timer);timer=0;active=false;pointerId=null;startButton=null;currentButton=null;dock.classList.remove('dock-pressing');buttons().forEach(x=>x.classList.remove('dock-glass-hover'));}
   },true);
   dock.addEventListener('click',e=>{
-    if(suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=false;}
+    if(suppressClick&&e.detail>0){e.preventDefault();e.stopImmediatePropagation();suppressClick=false;}
   },true);
   window.addEventListener('resize',()=>{if(active&&currentButton)moveTo(currentButton);},{passive:true});
 })();
