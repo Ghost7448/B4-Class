@@ -122,3 +122,47 @@
     outline:none!important;
   }
 }
+
+/* Final fix: remove inherited glass tiles/boxed states from dock items */
+@media (max-width:800px){
+  .mobile-dock > button,
+  .mobile-dock > button:hover,
+  .mobile-dock > button:active,
+  .mobile-dock > button:focus,
+  .mobile-dock > button:focus-visible,
+  .mobile-dock > button:visited,
+  .mobile-dock > button[aria-current],
+  .mobile-dock > button.active,
+  .mobile-dock > button.selected {
+    background: none !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    outline: 0 !important;
+    filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    -webkit-appearance: none !important;
+    appearance: none !important;
+  }
+  .mobile-dock > button::before,
+  .mobile-dock > button::after,
+  .mobile-dock > button * {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    outline: 0 !important;
+  }
+  .mobile-dock > button:hover,
+  .mobile-dock > button:active,
+  .mobile-dock > button:focus,
+  .mobile-dock > button:focus-visible {
+    transform: none !important;
+  }
+  .mobile-dock > button:focus-visible {
+    -webkit-tap-highlight-color: transparent !important;
+  }
+}
