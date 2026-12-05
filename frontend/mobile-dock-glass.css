@@ -1,75 +1,74 @@
-/* B4 mobile dock — long-press Liquid Glass interaction */
+/* B4 — finger-following Liquid Glass lens for the mobile dock */
 @media (max-width:800px){
   .mobile-dock{
-    position:fixed;
-    isolation:isolate;
-    overflow:visible;
-    padding:7px;
-    min-height:66px;
-    border-radius:23px;
-    gap:5px;
+    position:fixed!important;
+    isolation:isolate!important;
+    overflow:visible!important;
     touch-action:pan-y;
-    transform:translateZ(0);
-    transition:border-color .25s ease,box-shadow .25s ease,background .25s ease;
   }
-  .mobile-dock button{
-    position:relative;
-    z-index:2;
-    min-width:0;
-    min-height:51px;
-    border-radius:17px;
-    display:flex;
-    flex-direction:column;
-    align-items:center;
-    justify-content:center;
-    gap:3px;
-    padding:6px 2px;
-    color:var(--m,var(--t));
-    font-weight:750;
-    -webkit-tap-highlight-color:transparent;
-    user-select:none;
-    transition:color .2s ease,transform .2s ease;
-  }
-  .mobile-dock button::first-line{font-size:21px;font-weight:850;line-height:1.1}
-  .mobile-dock button.dock-glass-hover{color:var(--t);transform:scale(1.035)}
-  .mobile-dock-glass{
+  .mobile-dock .mobile-dock-glass{
     position:absolute;
-    z-index:1;
-    left:7px;
-    top:7px;
-    width:20%;
-    height:51px;
-    border-radius:17px;
+    z-index:5;
+    left:0;top:0;
+    width:94px;height:94px;
+    border-radius:50%;
     pointer-events:none;
     opacity:0;
-    transform:translate3d(0,0,0) scale(.88);
+    transform:translate3d(var(--lens-x,-100px),var(--lens-y,-100px),0) translate(-50%,-50%) scale(.72);
     transform-origin:center;
     background:
-      linear-gradient(145deg,rgba(255,255,255,.36),rgba(255,255,255,.10) 42%,rgba(167,139,250,.17)),
-      color-mix(in srgb,var(--s) 54%,rgba(255,255,255,.18));
-    border:1px solid rgba(255,255,255,.48);
-    box-shadow:0 8px 25px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.72),inset 0 -1px 0 rgba(255,255,255,.12);
-    -webkit-backdrop-filter:blur(26px) saturate(190%);
-    backdrop-filter:blur(26px) saturate(190%);
-    transition:opacity .18s ease,transform .22s cubic-bezier(.2,.85,.2,1),width .18s ease;
-    will-change:transform,width;
+      radial-gradient(ellipse at 32% 20%,rgba(255,255,255,.78) 0%,rgba(255,255,255,.34) 13%,transparent 38%),
+      radial-gradient(ellipse at 70% 78%,rgba(124,58,237,.22),transparent 55%),
+      linear-gradient(145deg,rgba(255,255,255,.42),rgba(255,255,255,.13) 48%,rgba(255,255,255,.27));
+    border:1px solid rgba(255,255,255,.76);
+    box-shadow:
+      0 14px 32px rgba(15,23,42,.22),
+      0 3px 9px rgba(15,23,42,.12),
+      inset 0 2px 3px rgba(255,255,255,.92),
+      inset 0 -5px 12px rgba(255,255,255,.24),
+      0 0 0 1px rgba(255,255,255,.18);
+    -webkit-backdrop-filter:blur(18px) saturate(210%) contrast(1.08);
+    backdrop-filter:blur(18px) saturate(210%) contrast(1.08);
+    transition:opacity .16s ease,transform .20s cubic-bezier(.18,.85,.25,1);
+    will-change:transform,opacity;
   }
-  .mobile-dock-glass:before{
-    content:"";position:absolute;inset:1px 1px auto;height:48%;border-radius:16px 16px 50% 50%;
-    background:linear-gradient(180deg,rgba(255,255,255,.40),transparent);
-    pointer-events:none;
+  .mobile-dock .mobile-dock-glass:before{
+    content:"";position:absolute;inset:5px 8px auto;height:35%;
+    border-radius:50%;pointer-events:none;
+    background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.12),transparent);
+    filter:blur(2px);
   }
-  .mobile-dock-glass:after{
-    content:"";position:absolute;left:16%;right:16%;bottom:4px;height:2px;border-radius:9px;
-    background:linear-gradient(90deg,transparent,rgba(255,255,255,.72),transparent);
-    filter:blur(.4px);
+  .mobile-dock .mobile-dock-glass:after{
+    content:"";position:absolute;inset:3px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.28);
+    box-shadow:inset 0 0 12px rgba(255,255,255,.22);
   }
-  .mobile-dock.dock-pressing{
+  .mobile-dock.dock-pressing .mobile-dock-glass{
+    opacity:1;
+    transform:translate3d(var(--lens-x),var(--lens-y),0) translate(-50%,-50%) scale(1);
+  }
+  .mobile-dock button{
+    position:relative!important;
+    z-index:2!important;
+    transform-origin:center;
+    transition:transform .18s cubic-bezier(.2,.8,.2,1),color .18s ease,text-shadow .18s ease!important;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .mobile-dock button.dock-glass-hover{
+    transform:scale(1.13)!important;
+    color:var(--p)!important;
+    text-shadow:0 1px 12px rgba(124,58,237,.24);
+  }
+  [data-theme="dark"] .mobile-dock .mobile-dock-glass,
+  .dark .mobile-dock .mobile-dock-glass{
+    background:
+      radial-gradient(ellipse at 32% 20%,rgba(255,255,255,.48),rgba(255,255,255,.12) 20%,transparent 42%),
+      radial-gradient(ellipse at 70% 78%,rgba(167,139,250,.28),transparent 58%),
+      linear-gradient(145deg,rgba(255,255,255,.25),rgba(255,255,255,.07) 52%,rgba(124,58,237,.18));
     border-color:rgba(255,255,255,.48);
-    box-shadow:0 18px 48px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.5),0 0 0 4px rgba(167,139,250,.08);
+    box-shadow:0 14px 34px rgba(0,0,0,.36),inset 0 2px 3px rgba(255,255,255,.52),inset 0 -5px 12px rgba(255,255,255,.10),0 0 0 1px rgba(255,255,255,.10);
   }
-  .mobile-dock.dock-pressing .mobile-dock-glass{opacity:1;transform:translate3d(var(--dock-x,0px),0,0) scale(1)}
-  @media(prefers-reduced-motion:reduce){
-    .mobile-dock,.mobile-dock button,.mobile-dock-glass{transition:none!important}
-  }
+}
+@media(prefers-reduced-motion:reduce){
+  .mobile-dock .mobile-dock-glass,.mobile-dock button{transition:none!important}
 }
