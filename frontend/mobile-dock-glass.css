@@ -166,3 +166,65 @@
     -webkit-tap-highlight-color: transparent !important;
   }
 }
+
+
+/* Transparent touch lens + premium motion (no blur, no text selection) */
+@media (max-width:800px){
+  .mobile-dock,
+  .mobile-dock *,
+  .mobile-dock button{
+    -webkit-user-select:none!important;
+    user-select:none!important;
+    -webkit-touch-callout:none!important;
+    -webkit-tap-highlight-color:transparent!important;
+  }
+  .mobile-dock button{touch-action:pan-y!important}
+  .mobile-dock .mobile-dock-glass{
+    width:68px;height:68px;
+    background:transparent!important;
+    border:0!important;
+    box-shadow:none!important;
+    -webkit-backdrop-filter:none!important;
+    backdrop-filter:none!important;
+    filter:none!important;
+    overflow:visible;
+    transition:opacity .14s ease,transform .16s cubic-bezier(.16,1,.3,1);
+  }
+  .mobile-dock .mobile-dock-glass:before{
+    inset:2px!important;height:auto!important;
+    border-radius:50%;
+    background:
+      radial-gradient(circle at 32% 25%,rgba(255,255,255,.32),transparent 32%),
+      conic-gradient(from 0deg,rgba(255,255,255,.05),rgba(255,255,255,.78),rgba(124,58,237,.52),rgba(255,255,255,.12),rgba(255,255,255,.7),rgba(255,255,255,.05))!important;
+    -webkit-mask:radial-gradient(circle,transparent 61%,#000 64%,#000 68%,transparent 71%);
+    mask:radial-gradient(circle,transparent 61%,#000 64%,#000 68%,transparent 71%);
+    filter:none!important;
+    animation:dock-lens-orbit 3.8s linear infinite;
+  }
+  .mobile-dock .mobile-dock-glass:after{
+    inset:7px!important;
+    border:1px solid rgba(255,255,255,.5)!important;
+    border-radius:50%;
+    background:radial-gradient(circle,transparent 55%,rgba(255,255,255,.10) 72%,transparent 74%)!important;
+    box-shadow:0 0 12px rgba(255,255,255,.2),inset 0 0 12px rgba(255,255,255,.12)!important;
+    animation:dock-lens-breathe 1.8s ease-in-out infinite;
+  }
+  .mobile-dock.dock-pressing .mobile-dock-glass{
+    opacity:1;
+    transform:translate3d(var(--lens-x),-50%,0) scale(1);
+  }
+  .mobile-dock.dock-pressing .mobile-dock-glass:after{
+    animation:dock-lens-pulse .72s ease-out infinite;
+  }
+  [data-theme="dark"] .mobile-dock .mobile-dock-glass:before,
+  .dark .mobile-dock .mobile-dock-glass:before{
+    background:conic-gradient(from 0deg,rgba(255,255,255,.04),rgba(255,255,255,.7),rgba(167,139,250,.72),rgba(255,255,255,.12),rgba(255,255,255,.65),rgba(255,255,255,.04))!important;
+  }
+}
+@keyframes dock-lens-orbit{to{transform:rotate(360deg)}}
+@keyframes dock-lens-breathe{0%,100%{opacity:.45;transform:scale(.94)}50%{opacity:1;transform:scale(1.04)}}
+@keyframes dock-lens-pulse{0%{transform:scale(.82);opacity:.9}100%{transform:scale(1.18);opacity:.18}}
+@media(prefers-reduced-motion:reduce){
+  .mobile-dock .mobile-dock-glass:before,
+  .mobile-dock .mobile-dock-glass:after{animation:none!important}
+}
