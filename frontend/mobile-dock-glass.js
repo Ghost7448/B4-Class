@@ -1,65 +1,91 @@
-/* B4 mobile dock long-press glass follower */
+/* B4 — long-press, finger-following glass lens */
 (()=>{
   const dock=document.querySelector('.mobile-dock');
-  if(!dock||dock.dataset.glassReady)return;
-  dock.dataset.glassReady='1';
-  const indicator=document.createElement('span');
-  indicator.className='mobile-dock-glass';
-  indicator.setAttribute('aria-hidden','true');
-  dock.prepend(indicator);
+  if(!dock||dock.dataset.glassReady==='lens-v2')return;
+  dock.dataset.glassReady='lens-v2';
+  const lens=document.createElement('span');
+  lens.className='mobile-dock-glass';
+  lens.setAttribute('aria-hidden','true');
+  dock.prepend(lens);
+
   const buttons=()=>Array.from(dock.querySelectorAll('button'));
-  let timer=0,active=false,pointerId=null,startButton=null,currentButton=null,suppressClick=false;
-  const moveTo=(button,animate=true)=>{
-    if(!button)return;
-    const d=dock.getBoundingClientRect(),b=button.getBoundingClientRect();
-    indicator.style.width=b.width+'px';
-    dock.style.setProperty('--dock-x',(b.left-d.left-7)+'px');
-    buttons().forEach(x=>x.classList.toggle('dock-glass-hover',x===button));
-    currentButton=button;
+  let timer=0,active=false,pointerId=null,startButton=null,currentButton=null;
+  let suppressClick=false,lastX=0,lastY=0;
+
+  const moveLens=(x,y)=>{
+    const rect=dock.getBoundingClientRect();
+    dock.style.setProperty('--lens-x',(x-rect.left)+'px');
+    dock.style.setProperty('--lens-y',(y-rect.top)+'px');
   };
   const buttonAt=(x,y)=>{
-    const el=document.elementFromPoint(x,y);
-    return el?.closest?.('.mobile-dock button')||null;
+    const node=document.elementFromPoint(x,y);
+    return node?.closest?.('.mobile-dock button')||null;
   };
-  const stop=()=>{
-    clearTimeout(timer);timer=0;
-    if(!active){pointerId=null;startButton=null;return;}
-    active=false;pointerId=null;
-    dock.classList.remove('dock-pressing');
-    buttons().forEach(x=>x.classList.remove('dock-glass-hover'));
-    indicator.style.opacity='0';
-    const target=currentButton||startButton;
-    if(target){
-      suppressClick=true;
-      target.click();
-      setTimeout(()=>{suppressClick=false},450);
+  const selectAt=(x,y)=>{
+    const button=buttonAt(x,y);
+    if(button){
+      currentButton=button;
+      buttons().forEach(item=>item.classList.toggle('dock-glass-hover',item===button));
     }
-    startButton=null;currentButton=null;
   };
-  dock.addEventListener('pointerdown',e=>{
-    const button=e.target.closest?.('button');
-    if(!button||e.button!==0)return;
-    clearTimeout(timer);pointerId=e.pointerId;startButton=button;currentButton=button;
+  const clearState=()=>{
+    clearTimeout(timer);timer=0;
+    active=false;pointerId=null;startButton=null;currentButton=null;
+    dock.classList.remove('dock-pressing');
+    buttons().forEach(item=>item.classList.remove('dock-glass-hover'));
+  };
+
+  dock.addEventListener('pointerdown',event=>{
+    const button=event.target.closest?.('button');
+    if(!button||event.button!==0)return;
+    clearTimeout(timer);
+    pointerId=event.pointerId;
+    startButton=button;
+    currentButton=button;
+    lastX=event.clientX;lastY=event.clientY;
     timer=setTimeout(()=>{
-      if(pointerId!==e.pointerId)return;
-      active=true;dock.classList.add('dock-pressing');moveTo(button);
-    },230);
+      if(pointerId!==event.pointerId)return;
+      active=true;
+      dock.classList.add('dock-pressing');
+      moveLens(lastX,lastY);
+      selectAt(lastX,lastY);
+    },260);
   });
-  document.addEventListener('pointermove',e=>{
-    if(pointerId!==e.pointerId||!active)return;
-    const target=buttonAt(e.clientX,e.clientY);
-    if(target)moveTo(target);
+
+  document.addEventListener('pointermove',event=>{
+    if(pointerId!==event.pointerId)return;
+    lastX=event.clientX;lastY=event.clientY;
+    if(!active)return;
+    moveLens(lastX,lastY);
+    selectAt(lastX,lastY);
   },{passive:true});
-  document.addEventListener('pointerup',e=>{
-    if(pointerId!==e.pointerId)return;
-    if(active){e.preventDefault();stop();}
-    else{clearTimeout(timer);timer=0;pointerId=null;startButton=null;}
+
+  document.addEventListener('pointerup',event=>{
+    if(pointerId!==event.pointerId)return;
+    if(!active){clearTimeout(timer);timer=0;pointerId=null;startButton=null;return;}
+    event.preventDefault();
+    const finalTarget=buttonAt(event.clientX,event.clientY)||currentButton||startButton;
+    clearState();
+    if(finalTarget){
+      suppressClick=true;
+      finalTarget.click();
+      window.setTimeout(()=>{suppressClick=false;},500);
+    }
   },true);
-  document.addEventListener('pointercancel',e=>{
-    if(pointerId===e.pointerId){clearTimeout(timer);timer=0;active=false;pointerId=null;startButton=null;currentButton=null;dock.classList.remove('dock-pressing');buttons().forEach(x=>x.classList.remove('dock-glass-hover'));}
+
+  document.addEventListener('pointercancel',event=>{
+    if(pointerId===event.pointerId)clearState();
   },true);
-  dock.addEventListener('click',e=>{
-    if(suppressClick&&e.detail>0){e.preventDefault();e.stopImmediatePropagation();suppressClick=false;}
+
+  dock.addEventListener('click',event=>{
+    if(suppressClick&&event.detail>0){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      suppressClick=false;
+    }
   },true);
-  window.addEventListener('resize',()=>{if(active&&currentButton)moveTo(currentButton);},{passive:true});
+
+  window.addEventListener('resize',()=>{
+    if(active)moveLens(lastX,lastY);
+  },{passive:true});
 })();
