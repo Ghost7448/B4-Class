@@ -1644,7 +1644,7 @@ function setupOtpInputs(){
   const inputs=[...document.querySelectorAll('.otp-input')];
   inputs.forEach((input,index)=>{
     input.addEventListener('input',()=>{
-      input.value=input.value.replace(/\\D/g,'').slice(-1);
+      input.value=input.value.replace(/\D/g,'').slice(-1);
       if(input.value&&inputs[index+1])inputs[index+1].focus();
       if(inputs.every(x=>x.value))document.getElementById('otpInputs')?.classList.add('otp-complete');
     });
@@ -1655,7 +1655,7 @@ function setupOtpInputs(){
     });
     input.addEventListener('paste',ev=>{
       ev.preventDefault();
-      const text=(ev.clipboardData?.getData('text')||'').replace(/\\D/g,'').slice(0,4);
+      const text=(ev.clipboardData?.getData('text')||'').replace(/\D/g,'').slice(0,4);
       text.split('').forEach((ch,i)=>{if(inputs[i])inputs[i].value=ch;});
       (inputs[Math.min(text.length,4)-1]||inputs[0]).focus();
     });
