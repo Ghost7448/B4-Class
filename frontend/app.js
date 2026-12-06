@@ -1688,7 +1688,7 @@ async function resendPasswordReset(){
     toast('New code sent ✓');
   }catch(err){
     toast(err.message||'Could not resend the code');
-    startOtpCountdown(5);
+    startOtpCountdown(err.status===429?60:5);
     if(btn)btn.textContent='Resend Code';
   }
 }
