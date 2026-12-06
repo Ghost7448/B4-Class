@@ -99,7 +99,7 @@ async function sendPasswordResetEmail({to,displayName,otp}){
   const safeHtmlName=safeName.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
   const emailOrigin=String(process.env.SENDLIB_ORIGIN||process.env.FRONTEND_URL||process.env.APP_URL||'https://b4-class-production.up.railway.app').trim().replace(/\/$/,'');
   const copyUrl=emailOrigin+'/frontend/copy-code.html#'+encodeURIComponent(String(otp));
-  const logoUrl='https://raw.githubusercontent.com/Ghost7448/B4-Class/main/assets/logo.png';
+  const logoUrl='https://raw.githubusercontent.com/Ghost7448/B4-Class/main/assets/logo.svg';
   const payload={
     to:String(to),
     subject:'B4 Class — Password Reset Code',
