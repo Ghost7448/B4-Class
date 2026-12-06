@@ -1630,7 +1630,7 @@ function renderPasswordResetOtp(){
     '<div class="password-reset-kicker">VERIFY YOUR ACCOUNT</div>'+
     '<div class="password-reset-head"><h2>Enter Your Code</h2><p class="muted">We sent a 4-digit code to <b>'+esc(passwordResetState.maskedEmail)+'</b>.</p></div>'+
     '<form class="form" onsubmit="verifyPasswordReset(event)">'+
-      '<div class="otp-inputs" id="otpInputs"><input class="otp-input" maxlength="1" inputmode="numeric" autocomplete="one-time-code" aria-label="Digit 1"><input class="otp-input" maxlength="1" inputmode="numeric" aria-label="Digit 2"><input class="otp-input" maxlength="1" inputmode="numeric" aria-label="Digit 3"><input class="otp-input" maxlength="1" inputmode="numeric" aria-label="Digit 4"></div>'+
+      '<div class="otp-inputs" id="otpInputs"><input class="otp-input" maxlength="4" inputmode="numeric" autocomplete="one-time-code" aria-label="Digit 1"><input class="otp-input" maxlength="4" inputmode="numeric" aria-label="Digit 2"><input class="otp-input" maxlength="4" inputmode="numeric" aria-label="Digit 3"><input class="otp-input" maxlength="4" inputmode="numeric" aria-label="Digit 4"></div>'+
       '<p id="resetOtpError" class="reset-error"></p>'+
       '<button class="btn primary password-reset-submit" type="submit">Verify Code →</button>'+
       '<div class="otp-resend-row"><span class="muted" id="otpCountdown">Resend available in 60s</span><button class="btn ghost" id="otpResend" type="button" onclick="resendPasswordReset()" disabled>Resend Code</button></div>'+
@@ -1641,12 +1641,33 @@ function renderPasswordResetOtp(){
 }
 
 function setupOtpInputs(){
+  const wrap=document.getElementById('otpInputs');
   const inputs=[...document.querySelectorAll('.otp-input')];
+  if(inputs.length!==4)return;
+
+  const distribute=(raw,startAt=0)=>{
+    const digits=String(raw||'').replace(/\\D/g,'').slice(0,4);
+    if(!digits)return;
+    inputs.forEach((input,index)=>{if(index>=startAt)input.value='';});
+    [...digits].forEach((digit,offset)=>{
+      const target=inputs[startAt+offset];
+      if(target)target.value=digit;
+    });
+    const complete=inputs.every(input=>/^\\d$/.test(input.value));
+    wrap?.classList.toggle('otp-complete',complete);
+    (inputs[Math.min(startAt+digits.length,3)]||inputs[3]).focus();
+  };
+
   inputs.forEach((input,index)=>{
     input.addEventListener('input',()=>{
-      input.value=input.value.replace(/\D/g,'').slice(-1);
+      const digits=input.value.replace(/\\D/g,'');
+      if(digits.length>1){
+        distribute(digits,index);
+        return;
+      }
+      input.value=digits.slice(0,1);
       if(input.value&&inputs[index+1])inputs[index+1].focus();
-      if(inputs.every(x=>x.value))document.getElementById('otpInputs')?.classList.add('otp-complete');
+      wrap?.classList.toggle('otp-complete',inputs.every(x=>/^\\d$/.test(x.value)));
     });
     input.addEventListener('keydown',ev=>{
       if(ev.key==='Backspace'&&!input.value&&inputs[index-1])inputs[index-1].focus();
@@ -1655,14 +1676,18 @@ function setupOtpInputs(){
     });
     input.addEventListener('paste',ev=>{
       ev.preventDefault();
-      const text=(ev.clipboardData?.getData('text')||'').replace(/\D/g,'').slice(0,4);
-      text.split('').forEach((ch,i)=>{if(inputs[i])inputs[i].value=ch;});
-      (inputs[Math.min(text.length,4)-1]||inputs[0]).focus();
+      distribute(ev.clipboardData?.getData('text')||'',index);
     });
+  });
+
+  // Capture paste on the whole OTP row too, so Android/browser paste menus
+  // distribute all four digits even when the event targets the row.
+  wrap?.addEventListener('paste',ev=>{
+    ev.preventDefault();
+    distribute(ev.clipboardData?.getData('text')||'',0);
   });
   inputs[0]?.focus();
 }
-
 function startOtpCountdown(seconds){
   if(passwordResetState.countdownTimer)clearInterval(passwordResetState.countdownTimer);
   passwordResetState.resendAt=Date.now()+seconds*1000;
