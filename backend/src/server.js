@@ -85,7 +85,7 @@ function decryptClassroomToken(value){
 }
 
 const VAPID_READY=!!(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY&&process.env.VAPID_SUBJECT);
-const RESEND_READY=!!(process.env.RESEND_API_KEY&&process.env.RESEND_FROM);
+const SENDLIBERTY_READY=!!process.env.SL_API_KEY;
 function maskResetEmail(email){
   const s=String(email||'').trim().toLowerCase();
   const [name,domain]=s.split('@');
@@ -94,26 +94,28 @@ function maskResetEmail(email){
   return shown+'@'+domain;
 }
 async function sendPasswordResetEmail({to,displayName,otp}){
-  if(!RESEND_READY)throw new Error('Password reset email is not configured');
+  if(!SENDLIBERTY_READY)throw new Error('Password reset email is not configured');
   const safeName=String(displayName||'B4 Class');
   const safeHtmlName=safeName.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
-  const response=await fetch('https://api.resend.com/emails',{
+  const payload={
+    to:String(to),
+    subject:'B4 Class — Password Reset Code',
+    text:'Hello '+safeName+'\\n\\nYour B4 Class password reset code is: '+otp+'\\n\\nThis code expires in 10 minutes and can only be used once.\\n\\nIf you did not request this, you can safely ignore this email.',
+    html:'<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:28px;background:#f7f7fb;color:#18181b"><div style="padding:28px;border:1px solid #e5e7eb;border-radius:22px;background:#fff"><div style="font-size:12px;font-weight:900;letter-spacing:.12em;color:#7c3aed">B4 CLASS</div><h2 style="margin:10px 0 8px">Password Reset</h2><p>Hello <b>'+safeHtmlName+'</b>,</p><p>Use the verification code below to reset your B4 Class password:</p><div style="font-size:32px;letter-spacing:10px;font-weight:900;text-align:center;padding:18px;margin:22px 0;border-radius:16px;background:#7c3aed10;color:#7c3aed">'+otp+'</div><p style="color:#71717a;font-size:13px">This code expires in 10 minutes and can only be used once.</p><p style="color:#71717a;font-size:12px">If you did not request this, you can safely ignore this email.</p></div></div>'
+  };
+  if(process.env.SENDLIB_FROM)payload.from=String(process.env.SENDLIB_FROM);
+  const response=await fetch('https://sendliberty.com/api/send',{
     method:'POST',
     headers:{
-      'Authorization':'Bearer '+String(process.env.RESEND_API_KEY),
+      'Authorization':'Bearer '+String(process.env.SL_API_KEY),
       'Content-Type':'application/json'
     },
-    body:JSON.stringify({
-      from:String(process.env.RESEND_FROM),
-      to:[String(to)],
-      subject:'B4 Class — Password Reset Code',
-      text:'Hello '+safeName+'\\n\\nYour B4 Class password reset code is: '+otp+'\\n\\nThis code expires in 10 minutes and can only be used once.\\n\\nIf you did not request this, you can safely ignore this email.',
-      html:'<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:28px;background:#f7f7fb;color:#18181b"><div style="padding:28px;border:1px solid #e5e7eb;border-radius:22px;background:#fff"><div style="font-size:12px;font-weight:900;letter-spacing:.12em;color:#7c3aed">B4 CLASS</div><h2 style="margin:10px 0 8px">Password Reset</h2><p>Hello <b>'+safeHtmlName+'</b>,</p><p>Use the verification code below to reset your B4 Class password:</p><div style="font-size:32px;letter-spacing:10px;font-weight:900;text-align:center;padding:18px;margin:22px 0;border-radius:16px;background:#7c3aed10;color:#7c3aed">'+otp+'</div><p style="color:#71717a;font-size:13px">This code expires in 10 minutes and can only be used once.</p><p style="color:#71717a;font-size:12px">If you did not request this, you can safely ignore this email.</p></div></div>'
-    })
+    body:JSON.stringify(payload)
   });
+  const responseText=await response.text();
   let result={};
-  try{result=await response.json();}catch{}
-  if(!response.ok)throw new Error(result?.message||result?.name||'Resend email failed');
+  try{result=responseText?JSON.parse(responseText):{};}catch{result={message:responseText};}
+  if(!response.ok)throw new Error(result?.message||result?.error?.message||result?.error||'Sendliberty email failed (HTTP '+response.status+')');
 }
 
 
@@ -1024,7 +1026,7 @@ app.post('/api/auth/activate', async (req, res) => {
 
 app.post('/api/auth/password-reset/request', async (req,res)=>{
   try{
-    if(!RESEND_READY)return res.status(503).json({error:'Password reset email is not configured'});
+    if(!SENDLIBERTY_READY)return res.status(503).json({error:'Password reset email is not configured'});
     const email=String(req.body?.email||'').trim().toLowerCase();
     if(!email.includes('@')||!email.includes('.')||email.length<6)return res.status(400).json({error:'Please enter a valid Gmail address'});
     const [recent]=await q("SELECT id FROM password_reset_tokens WHERE email=? AND created_at>DATE_SUB(NOW(),INTERVAL 60 SECOND) AND used_at IS NULL ORDER BY id DESC LIMIT 1",[email]);
