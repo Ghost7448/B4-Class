@@ -391,3 +391,23 @@ INSERT IGNORE INTO permissions(code,label) VALUES
 INSERT IGNORE INTO role_permissions(role,permission_id) SELECT 'TEACHER',id FROM permissions WHERE code IN
 ('MANAGE_SUBJECTS','MANAGE_ASSIGNMENTS','MANAGE_RESOURCES','MANAGE_EXAMS','MANAGE_ANNOUNCEMENTS','MANAGE_CHAT','USE_AI','VIEW_CLASS','MANAGE_TEACHER_CHAT');
 INSERT IGNORE INTO role_permissions(role,permission_id) SELECT 'STUDENT',id FROM permissions WHERE code IN('USE_AI','VIEW_CLASS')
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ user_id BIGINT UNSIGNED NOT NULL,
+ email VARCHAR(255) NOT NULL,
+ otp_hash VARCHAR(255) NOT NULL,
+ expires_at DATETIME NOT NULL,
+ attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+ max_attempts SMALLINT UNSIGNED NOT NULL DEFAULT 5,
+ verified_at DATETIME NULL,
+ reset_token_hash CHAR(64) NULL,
+ reset_token_expires_at DATETIME NULL,
+ used_at DATETIME NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_password_reset_email_created(email,created_at),
+ INDEX idx_password_reset_user(user_id,used_at),
+ INDEX idx_password_reset_reset_hash(reset_token_hash),
+ CONSTRAINT fk_password_reset_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
