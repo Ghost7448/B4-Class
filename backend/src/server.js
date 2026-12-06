@@ -371,6 +371,7 @@ const PERMISSION_DEFS = [
 ];
 
 async function ensurePermissionSchema() {
+  await q("CREATE TABLE IF NOT EXISTS password_reset_tokens (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,user_id BIGINT UNSIGNED NOT NULL,email VARCHAR(255) NOT NULL,otp_hash VARCHAR(255) NOT NULL,expires_at DATETIME NOT NULL,attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0,max_attempts SMALLINT UNSIGNED NOT NULL DEFAULT 5,verified_at DATETIME NULL,reset_token_hash CHAR(64) NULL,reset_token_expires_at DATETIME NULL,used_at DATETIME NULL,created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,INDEX idx_password_reset_email_created(email,created_at),INDEX idx_password_reset_user(user_id,used_at),INDEX idx_password_reset_reset_hash(reset_token_hash),CONSTRAINT fk_password_reset_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
   await q("CREATE TABLE IF NOT EXISTS b4_visitors (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,session_key CHAR(64) NOT NULL UNIQUE,user_id BIGINT UNSIGNED NULL,ip_address VARCHAR(64) NULL,user_agent TEXT NULL,browser VARCHAR(120) NULL,operating_system VARCHAR(120) NULL,device_type VARCHAR(80) NULL,device_info VARCHAR(255) NULL,screen_resolution VARCHAR(40) NULL,language VARCHAR(80) NULL,timezone VARCHAR(100) NULL,referrer TEXT NULL,cookies_enabled TINYINT(1) NOT NULL DEFAULT 0,platform VARCHAR(120) NULL,hardware_concurrency SMALLINT UNSIGNED NULL,device_memory DECIMAL(5,2) NULL,touch_points SMALLINT UNSIGNED NULL,first_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,last_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,INDEX idx_visitors_last_seen(last_seen),INDEX idx_visitors_user(user_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
   await q("CREATE TABLE IF NOT EXISTS b4_announcement_comments(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,announcement_ref VARCHAR(100) NOT NULL,user_id BIGINT UNSIGNED NOT NULL,body TEXT NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,INDEX idx_announcement_comments_ref(announcement_ref),FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
   await q("CREATE TABLE IF NOT EXISTS b4_classroom_connection(id TINYINT UNSIGNED PRIMARY KEY,course_id VARCHAR(80) NOT NULL,account_email VARCHAR(255) NULL,refresh_token_enc TEXT NOT NULL,last_synced_at DATETIME NULL,last_error VARCHAR(500) NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
@@ -1029,16 +1030,18 @@ app.post('/api/auth/password-reset/request', async (req,res)=>{
     if(!SENDLIBERTY_READY)return res.status(503).json({error:'Password reset email is not configured'});
     const email=String(req.body?.email||'').trim().toLowerCase();
     if(!email.includes('@')||!email.includes('.')||email.length<6)return res.status(400).json({error:'Please enter a valid Gmail address'});
-    const [recent]=await q("SELECT id FROM password_reset_tokens WHERE email=? AND created_at>DATE_SUB(NOW(),INTERVAL 60 SECOND) AND used_at IS NULL ORDER BY id DESC LIMIT 1",[email]);
-    if(recent[0])return res.json({ok:true,message:'If this email is linked to a B4 Class account, a code has been sent.',maskedEmail:maskResetEmail(email)});
+
+    const [recent]=await q("SELECT GREATEST(1,60-TIMESTAMPDIFF(SECOND,created_at,NOW())) AS retry_after_seconds FROM password_reset_tokens WHERE email=? AND created_at>DATE_SUB(NOW(),INTERVAL 60 SECOND) AND used_at IS NULL ORDER BY id DESC LIMIT 1",[email]);
+    if(recent[0])return res.status(429).json({error:'Please wait '+Number(recent[0].retry_after_seconds||60)+' seconds before requesting another code.'});
+
     const [rows]=await q("SELECT u.id,u.display_name,l.provider_email FROM linked_accounts l JOIN users u ON u.id=l.user_id WHERE l.provider='GOOGLE' AND LOWER(l.provider_email)=LOWER(?) AND u.status='ACTIVE' LIMIT 1",[email]);
     if(!rows[0])return res.status(404).json({error:'No B4 Class account is linked to this Gmail address'});
+
     const otp=String(crypto.randomInt(1000,10000));
-    const hash=crypto.createHash('sha256').update(otp).digest('hex');
-    // Send the email first. Only create a reset token after Gmail accepts the message.
+    const otpHash=await bcrypt.hash(otp,10);
     await sendPasswordResetEmail({to:email,displayName:rows[0].display_name,otp});
     await q("UPDATE password_reset_tokens SET used_at=NOW() WHERE user_id=? AND used_at IS NULL",[rows[0].id]);
-    await q("INSERT INTO password_reset_tokens(user_id,email,otp_hash,expires_at) VALUES(?,?,?,DATE_ADD(NOW(),INTERVAL 10 MINUTE))",[rows[0].id,email,hash]);
+    await q("INSERT INTO password_reset_tokens(user_id,email,otp_hash,expires_at) VALUES(?,?,?,DATE_ADD(NOW(),INTERVAL 10 MINUTE))",[rows[0].id,email,otpHash]);
     res.json({ok:true,message:'Verification code sent.',maskedEmail:maskResetEmail(email)});
   }catch(e){
     console.error('Password reset request failed:',e.message);
@@ -1051,19 +1054,20 @@ app.post('/api/auth/password-reset/verify', async (req,res)=>{
     const email=String(req.body?.email||'').trim().toLowerCase();
     const otp=String(req.body?.otp||'').trim();
     if(!email.includes('@')||!email.includes('.')||email.length<6||otp.length!==4||!otp.split('').every(ch=>ch>='0'&&ch<='9'))return res.status(400).json({error:'Enter the 4-digit verification code'});
-    const [rows]=await q("SELECT * FROM password_reset_tokens WHERE email=? AND used_at IS NULL ORDER BY id DESC LIMIT 1",[email]);
+    const [rows]=await q("SELECT * FROM password_reset_tokens WHERE email=? AND used_at IS NULL AND verified_at IS NULL ORDER BY id DESC LIMIT 1",[email]);
     const token=rows[0];
     if(!token)return res.status(400).json({error:'This verification code is invalid or expired'});
     if(new Date(token.expires_at).getTime()<=Date.now())return res.status(400).json({error:'This verification code has expired. Request a new one.'});
     if(Number(token.attempts)>=Number(token.max_attempts))return res.status(429).json({error:'Too many incorrect attempts. Request a new code.'});
-    const hash=crypto.createHash('sha256').update(otp).digest('hex');
-    if(hash!==String(token.otp_hash)){
-      await q("UPDATE password_reset_tokens SET attempts=attempts+1 WHERE id=?",[token.id]);
+    const matches=await bcrypt.compare(otp,String(token.otp_hash||''));
+    if(!matches){
+      await q("UPDATE password_reset_tokens SET attempts=attempts+1 WHERE id=? AND verified_at IS NULL AND used_at IS NULL",[token.id]);
       return res.status(400).json({error:'Incorrect verification code'});
     }
     const resetToken=crypto.randomBytes(32).toString('hex');
     const resetHash=crypto.createHash('sha256').update(resetToken).digest('hex');
-    await q("UPDATE password_reset_tokens SET verified_at=NOW(),reset_token_hash=?,reset_token_expires_at=DATE_ADD(NOW(),INTERVAL 10 MINUTE) WHERE id=?",[resetHash,token.id]);
+    const [updated]=await q("UPDATE password_reset_tokens SET verified_at=NOW(),reset_token_hash=?,reset_token_expires_at=DATE_ADD(NOW(),INTERVAL 10 MINUTE) WHERE id=? AND verified_at IS NULL AND used_at IS NULL",[resetHash,token.id]);
+    if(!updated.affectedRows)return res.status(400).json({error:'This verification code has already been used. Request a new one.'});
     res.json({ok:true,resetToken});
   }catch(e){
     console.error('Password reset verification failed:',e.message);
@@ -1072,25 +1076,35 @@ app.post('/api/auth/password-reset/verify', async (req,res)=>{
 });
 
 app.post('/api/auth/password-reset/complete', async (req,res)=>{
+  const resetToken=String(req.body?.resetToken||'').trim();
+  const newPassword=String(req.body?.newPassword||'');
+  const confirmPassword=String(req.body?.confirmPassword||'');
+  if(!resetToken)return res.status(400).json({error:'Reset session is missing. Start again.'});
+  if(newPassword.length<8)return res.status(400).json({error:'New password must be at least 8 characters'});
+  if(newPassword!==confirmPassword)return res.status(400).json({error:'Passwords do not match'});
+
+  const resetHash=crypto.createHash('sha256').update(resetToken).digest('hex');
+  const passwordHash=await bcrypt.hash(newPassword,12);
+  const conn=await pool.getConnection();
   try{
-    const resetToken=String(req.body?.resetToken||'').trim();
-    const newPassword=String(req.body?.newPassword||'');
-    const confirmPassword=String(req.body?.confirmPassword||'');
-    if(!resetToken)return res.status(400).json({error:'Reset session is missing. Start again.'});
-    if(newPassword.length<8)return res.status(400).json({error:'New password must be at least 8 characters'});
-    if(newPassword!==confirmPassword)return res.status(400).json({error:'Passwords do not match'});
-    const hash=crypto.createHash('sha256').update(resetToken).digest('hex');
-    const [rows]=await q("SELECT * FROM password_reset_tokens WHERE reset_token_hash=? AND verified_at IS NOT NULL AND used_at IS NULL AND reset_token_expires_at>NOW() ORDER BY id DESC LIMIT 1",[hash]);
+    await conn.beginTransaction();
+    const [rows]=await conn.execute("SELECT * FROM password_reset_tokens WHERE reset_token_hash=? AND verified_at IS NOT NULL AND used_at IS NULL AND reset_token_expires_at>NOW() ORDER BY id DESC LIMIT 1 FOR UPDATE",[resetHash]);
     const token=rows[0];
-    if(!token)return res.status(400).json({error:'This reset session is invalid or expired'});
-    const pwHash=await bcrypt.hash(newPassword,12);
-    await q("UPDATE users SET password_hash=?,session_version=COALESCE(session_version,1)+1 WHERE id=?",[pwHash,token.user_id]);
-    await q("UPDATE password_reset_tokens SET used_at=NOW() WHERE id=?",[token.id]);
-    await q("INSERT INTO security_logs(actor_user_id,action,details) VALUES(NULL,'PASSWORD_RESET',?)",['Password reset completed for user '+token.user_id]);
+    if(!token){
+      await conn.rollback();
+      return res.status(400).json({error:'This reset session is invalid or expired'});
+    }
+    await conn.execute("UPDATE users SET password_hash=?,session_version=COALESCE(session_version,1)+1 WHERE id=?",[passwordHash,token.user_id]);
+    await conn.execute("UPDATE password_reset_tokens SET used_at=NOW() WHERE id=? AND used_at IS NULL",[token.id]);
+    await conn.execute("INSERT INTO security_logs(actor_user_id,action,details) VALUES(NULL,'PASSWORD_RESET',?)",['Password reset completed for user '+token.user_id]);
+    await conn.commit();
     res.json({ok:true,message:'Password reset successfully'});
   }catch(e){
+    try{await conn.rollback()}catch{}
     console.error('Password reset completion failed:',e.message);
     res.status(500).json({error:'Could not reset the password'});
+  }finally{
+    conn.release();
   }
 });
 
