@@ -104,11 +104,17 @@ async function sendPasswordResetEmail({to,displayName,otp}){
     html:'<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:28px;background:#f7f7fb;color:#18181b"><div style="padding:28px;border:1px solid #e5e7eb;border-radius:22px;background:#fff"><div style="font-size:12px;font-weight:900;letter-spacing:.12em;color:#7c3aed">B4 CLASS</div><h2 style="margin:10px 0 8px">Password Reset</h2><p>Hello <b>'+safeHtmlName+'</b>,</p><p>Use the verification code below to reset your B4 Class password:</p><div style="font-size:32px;letter-spacing:10px;font-weight:900;text-align:center;padding:18px;margin:22px 0;border-radius:16px;background:#7c3aed10;color:#7c3aed">'+otp+'</div><p style="color:#71717a;font-size:13px">This code expires in 10 minutes and can only be used once.</p><p style="color:#71717a;font-size:12px">If you did not request this, you can safely ignore this email.</p></div></div>'
   };
   if(process.env.SENDLIB_FROM)payload.from=String(process.env.SENDLIB_FROM);
+  const allowedOrigin=String(process.env.SENDLIB_ORIGIN||process.env.FRONTEND_URL||process.env.APP_URL||'https://b4-class-production.up.railway.app').trim().replace(/\/$/,'');
+  let originUrl;
+  try{originUrl=new URL(allowedOrigin);if(originUrl.protocol!=='https:')throw new Error('HTTPS origin required');}
+  catch{throw new Error('Invalid Sendliberty origin. Set SENDLIB_ORIGIN to the public HTTPS website origin.');}
   const response=await fetch('https://sendliberty.com/api/send',{
     method:'POST',
     headers:{
       'Authorization':'Bearer '+String(process.env.SL_API_KEY),
-      'Content-Type':'application/json'
+      'Content-Type':'application/json',
+      'Origin':originUrl.origin,
+      'Referer':originUrl.origin+'/'
     },
     body:JSON.stringify(payload)
   });
@@ -1039,12 +1045,22 @@ app.post('/api/auth/password-reset/request', async (req,res)=>{
 
     const otp=String(crypto.randomInt(1000,10000));
     const otpHash=await bcrypt.hash(otp,10);
-    await sendPasswordResetEmail({to:email,displayName:rows[0].display_name,otp});
-    await q("UPDATE password_reset_tokens SET used_at=NOW() WHERE user_id=? AND used_at IS NULL",[rows[0].id]);
-    await q("INSERT INTO password_reset_tokens(user_id,email,otp_hash,expires_at) VALUES(?,?,?,DATE_ADD(NOW(),INTERVAL 10 MINUTE))",[rows[0].id,email,otpHash]);
+    // Create the new code first so a successful email can never contain an
+    // OTP that has no matching database record.
+    const [inserted]=await q("INSERT INTO password_reset_tokens(user_id,email,otp_hash,expires_at) VALUES(?,?,?,DATE_ADD(NOW(),INTERVAL 10 MINUTE))",[rows[0].id,email,otpHash]);
+    try{
+      await sendPasswordResetEmail({to:email,displayName:rows[0].display_name,otp});
+    }catch(sendError){
+      await q("UPDATE password_reset_tokens SET used_at=NOW() WHERE id=? AND used_at IS NULL",[inserted.insertId]);
+      throw sendError;
+    }
+    // Invalidate older codes only after the new email has been accepted.
+    await q("UPDATE password_reset_tokens SET used_at=NOW() WHERE user_id=? AND id<>? AND used_at IS NULL",[rows[0].id,inserted.insertId]);
     res.json({ok:true,message:'Verification code sent.',maskedEmail:maskResetEmail(email)});
   }catch(e){
     console.error('Password reset request failed:',e.message);
+    const message=String(e.message||'');
+    if(/origin not allowed/i.test(message))return res.status(503).json({error:'Email provider rejected this website origin. Add the exact website domain to the Sendliberty API key allowed origins, and set SENDLIB_ORIGIN in Railway.'});
     res.status(500).json({error:'Could not send the verification code'});
   }
 });
@@ -2987,12 +3003,26 @@ async function syncGoogleClassroomAnnouncements(){
   try{
     const [locks]=await q("SELECT GET_LOCK('b4_google_classroom_sync',0) acquired");
     hasLock=Number(locks?.[0]?.acquired)===1;if(!hasLock)return;
-    const [rows]=await q('SELECT refresh_token_enc,course_id,last_synced_at FROM b4_classroom_connection WHERE id=1 LIMIT 1');
+    const [rows]=await q('SELECT refresh_token_enc,course_id,last_synced_at,last_error FROM b4_classroom_connection WHERE id=1 LIMIT 1');
     if(!rows[0])return;
+    // Do not hammer Google every 15 seconds with a known revoked/invalid token.
+    // A successful OAuth reconnect clears this marker.
+    if(String(rows[0].last_error||'').startsWith('AUTH_REQUIRED:'))return;
     const previousSyncAt=rows[0].last_synced_at?new Date(rows[0].last_synced_at).getTime():null;
     const refreshToken=decryptClassroomToken(rows[0].refresh_token_enc);
     const tokenRes=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:process.env.GOOGLE_CLIENT_ID,client_secret:process.env.GOOGLE_CLIENT_SECRET,refresh_token:refreshToken,grant_type:'refresh_token'})});
-    const tokens=await tokenRes.json();if(!tokenRes.ok||!tokens.access_token)throw new Error('Google access token refresh failed');
+    const tokens=await tokenRes.json().catch(()=>({}));
+    if(!tokenRes.ok||!tokens.access_token){
+      const googleCode=String(tokens?.error||'unknown_error');
+      const googleMessage=String(tokens?.error_description||'Google did not return an access token').slice(0,350);
+      if(googleCode==='invalid_grant'){
+        const reason='AUTH_REQUIRED: Google Classroom authorization expired or was revoked. Reconnect Google Classroom from the Super Admin settings.';
+        await q('UPDATE b4_classroom_connection SET last_error=? WHERE id=1',[reason]);
+        console.error('Google Classroom authorization required:',googleMessage);
+        return;
+      }
+      throw new Error('Google token refresh failed ('+googleCode+'): '+googleMessage);
+    }
     let pageToken=null,imported=0;
     // Keep a complete snapshot so announcements deleted in Google Classroom
     // can also be removed from the local mirror after every successful scan.
